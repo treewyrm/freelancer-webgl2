@@ -49,9 +49,9 @@ No file names these; the engine applies them.
 | Type | Milestone | Read | Built | State | Picture |
 | ---- | --------- | ---- | ----- | ----- | ------- |
 | `EnvMapMaterial` | M3 | Yes | Yes | `li_elite`, `ku_dragon`, `prison` | `li_elite`, `prison` |
-| `ColorizeMaterial` | M10 | | | | |
+| `ColorizeMaterial` | | Yes | Yes, as an override; unread as a `Type` | | |
 | `CloakMaterial` | M3 | Yes | Yes | | |
-| `WireMaterial` | M10 | | | | |
+| `WireMaterial` | | Yes | Yes, as an override; unread as a `Type` | | |
 | `WireMaterial2` | M3, untested as a `Type` | | | | |
 | `EngineGlowMaterial` | M3, a mod can name it | Yes | Yes | `bands` | `bands` |
 | `StarsphereMaterial` | M4 | Yes | Yes | `starsphere_li01`, `starsphere_st03b`, `starsphere_ew05`, `starsphere_ew06` | The same four, `starsphere_ew05` at a wider tolerance |

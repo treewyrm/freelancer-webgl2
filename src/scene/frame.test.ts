@@ -7,7 +7,7 @@ import type { MaterialAnim, RigidPart } from '@treewyrm/freelancer/rigid'
 import type { TextureEntry } from '@treewyrm/freelancer/texture'
 import { Primitive, VertexFormat, type VMeshData, type VMeshRef } from '@treewyrm/freelancer/vmesh'
 import { projectionMatrix } from './camera.js'
-import { collectFrame, placeParts, type Scene, type SceneModel } from './frame.js'
+import { collectFrame, placeParts, type Scene, type PlacedPart, type SceneModel } from './frame.js'
 
 const reference: VMeshRef = {
   meshId: 1,
@@ -827,4 +827,53 @@ test('a backdrop keeps the view, and has planes of its own', () => {
   assert.equal(draw!.sceneAmbient, undefined)
   assert.deepEqual(draw!.world, base.models[0]!.parts[0]!.world)
   assert.notDeepEqual(draw!.projection, frame.projection)
+})
+
+test('colorize draws a material once, its textures under the colour, at its own opacity too', () => {
+  const colour = [255, 0, 51, 128] as const
+  const frame = collectFrame(
+    scene(skinned({ type: 'DcDtOcOtTwo', opacity: 0.5 }), {
+      environment: 'envmapbasic',
+      override: { material: 'colorize', colour },
+    }),
+  )
+  const plain = collectFrame(scene(skinned({ type: 'DcDtTwo' }))).draws[0]!
+  const [draw] = frame.draws
+
+  assert.equal(frame.draws.length, 1)
+  assert.deepEqual(draw!.texture, plain.texture)
+  assert.deepEqual(draw!.ambient, { x: 1, y: 0, z: Math.fround(0.2) })
+  assert.deepEqual(draw!.diffuse, [1, 1, 1, Math.fround(0.5 * Math.fround(128 / 255))])
+  assert.deepEqual(
+    [draw!.blend, draw!.cull, draw!.alphaReference, draw!.environment, draw!.normalizeNormals],
+    [true, 'back', 0, undefined, false],
+  )
+})
+
+test('wire draws a part by its lines alone, whatever its materials, and nothing without any', () => {
+  const colour = [255, 128, 0, 255] as const
+  const model = scene(skinned({})).models[0]!
+  const wire = {
+    meshId: model.parts[0]!.reference.meshId,
+    vertexStart: 0,
+    vertexCount: 2,
+    vertexRange: 2,
+    indices: new Uint16Array([0, 1, 1, 2]),
+  }
+  const collect = (parts: PlacedPart[]) =>
+    collectFrame({
+      ...scene(skinned({})),
+      models: [
+        { ...model, parts, material: () => undefined, override: { material: 'wire', colour } },
+      ],
+    })
+  const { draws, unsupported } = collect([{ ...model.parts[0]!, wire }])
+
+  assert.deepEqual(unsupported, [])
+  assert.deepEqual(
+    draws.map(({ wire: drawn, count, blend, colorVertex }) => [drawn, count, blend, colorVertex]),
+    [[wire, 4, false, false]],
+  )
+  assert.deepEqual(draws[0]!.sceneAmbient, { x: 1, y: 128 / 255, z: 0 })
+  assert.deepEqual(collect(model.parts).draws, [])
 })

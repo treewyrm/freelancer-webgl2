@@ -77,6 +77,7 @@ import {
   type SceneModel,
 } from './frame.js'
 import { inverseRoot } from './retail.js'
+import { waypointModels, type Waypoint } from './waypoint.js'
 
 export interface SpaceObject {
   /** Not drawn for a sun: its `star` is. */
@@ -125,6 +126,11 @@ export interface SpaceObject {
    * game's sun option (0x24) turns it off, so the host decides.
    */
   star?: Star
+  /**
+   * The marker of the waypoint the player has targeted, `[Solar] nickname = waypoint`: `waypointWorld`
+   * places its model, unscaled, and the frame draws, grows and fades it. Only `model` draws.
+   */
+  waypoint?: Waypoint
   /**
    * Its collision shapes, which a sun's corona rays test. A hit reports `position` and `CObject::Radius`,
    * taken as `solar.extent`, else `sphere`'s radius. Nothing to hit when absent.
@@ -858,6 +864,8 @@ const collectGameFrame = ({
       flushQueued(queued, draws)
     }
 
+  // What the last object drawn left on the device, which a waypoint's marker draws under.
+  let left: Pick<Draw, 'lights' | 'sceneAmbient' | 'fog'> = {}
   const linked: SpaceFlare[] = []
   const asteroidCubes = asteroids.map(() => ({ drawn: 0, tested: 0 }))
   const farProjection = projectionMatrix(farCamera, aspect)
@@ -1119,7 +1127,37 @@ const collectGameFrame = ({
       // listed, and returns before `GameobjSubmitDrawRetail` links lights or draws anything else.
       if (object.star)
         draws.push(...starGlowDraws(object.star, object.position, given, farProjection))
-      else {
+      else if (object.waypoint) {
+        const { faces, lines } = waypointModels(object.model, object.position, object.waypoint)
+
+        // The faces' submit culls no part (flag 0x100), and the lines' does.
+        for (const model of lines ? [faces, lines] : [faces])
+          collectModel(
+            model,
+            passCamera,
+            aspect,
+            view,
+            time,
+            draws,
+            undefined,
+            unsupported,
+            unregistered,
+            resolved,
+            model === faces,
+          )
+
+        // Both set `ZFUNC` `ALWAYS` and write depth (`0x433f7b`), so it covers whatever its list drew
+        // before it, a hull it's inside included. Its draw lights nothing and sets no fog (`Slot188`),
+        // so it has the last object's: **uncaptured**.
+        for (let index = first; index < draws.length; index++)
+          draws[index] = {
+            ...draws[index]!,
+            ...left,
+            sceneAmbient: draws[index]!.sceneAmbient ?? left.sceneAmbient,
+            depthFunc: 'always',
+            depthWrite: true,
+          }
+      } else {
         if (object.pilot && picked.tier === 0)
           collectModel(
             object.pilot,
@@ -1175,7 +1213,9 @@ const collectGameFrame = ({
 
       // A sun's draw returns before it (`Slot188`): its glow keeps the frame's ambient, the sky's
       // white, and no fog, as `sun_ahead` and `sun_nebula` capture.
-      if (!object.star)
+      if (!object.star && !object.waypoint) {
+        left = { lights: lit.lights, sceneAmbient: lit.ambient, ...(fog && { fog }) }
+
         for (let index = first; index < draws.length; index++) {
           const draw = draws[index]!
 
@@ -1186,6 +1226,7 @@ const collectGameFrame = ({
             ...(fog && { fog }),
           }
         }
+      }
 
       // `DrainMeshAndAsteroids` (`0x51f956`) sets `ZFUNC` 4 for the near lists and leaves it, where
       // RP8's default is 2. No material sets 2, so what would have kept the default reads 4.

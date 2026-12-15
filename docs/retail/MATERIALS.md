@@ -416,6 +416,43 @@ What follows from that:
   (**checked** `flmaterials!0x66f5e18`, `0x66f5ee1`, `0x66f5f45`–`0x66f5fee`).
 - **`OcOt` types lose it**; next section.
 
+## Colorize and wire
+
+The client draws a whole instance through either, in place of its materials: an interface control's glow
+and outline, and a waypoint's marker in space ([below](#the-waypoint-marker)).
+
+**`ColorizeMaterial`** (**checked** `flmaterials!0x66f4d20`) runs the wrapped material's apply, so its
+textures and stages stay, then writes a colour block of its own: ambient the colour, diffuse white, no
+emission, and for alpha the colour's times the material's `Oc`, read back as its sixth property. It
+blends `SRCALPHA / INVSRCALPHA` below 1, with lighting on. It submits the mesh itself, so there is no
+second pass, no alpha cut and no batching (**decomp** `SubmitRpDrawGeometry`). Parameter `0xa` draws the
+colour untextured; both retail callers pass it off.
+
+**`WireMaterial`** draws each part's `VWireData` as a line list, untextured:
+
+- **Unlit lines show the colour squared.** It is the material's ambient (`0x66fb396`), and the draw sets
+  `D3DRS_AMBIENT` to the same colour as bytes, with `LIGHTING` on (**checked** `0x66fb5f0`, `0x66fb605`).
+  The diffuse is white, so a light reaching a mesh with normals adds to it.
+- **Blended below an alpha of 0.99** (`0x6702818`).
+- **Once for each group whose vertices start at 0** (`0x66fb5b6`), which is one in each of the 3,539 retail
+  parts checked.
+- A part with no `VWireData` falls back to its mesh's edges, which only a `TriMesh` may hold (`0x66fb69a`).
+  Not built.
+
+### The waypoint marker
+
+The targeted waypoint is a solar, `interface\hud\3dnavpoint.3db`, listed and sorted with the rest, whose
+draw is these two passes (**decomp** `FClientSolarGameobj::Slot188`, `0x54831f`):
+
+- Faces in `CE 5A FF`, then lines in `FF 80 FF`, at `ZFUNC ALWAYS` with depth written. So it covers what its
+  list drew before it, and what is nearer still covers it.
+- Scaled by `distance · 0.0005` past 2,500 from the player, to 99. Its alpha is `distance · 0.01` under 100,
+  and 0 under 15. It turns 250° a second.
+- It sets no light, ambient or fog, so it has the last object's. Its mesh has no normals, so only the
+  ambient reaches its faces. **Unsettled**: only flight shows it, and none is captured.
+
+[`src/scene/waypoint.ts`](../../src/scene/waypoint.ts).
+
 ## `OcOt` batches, and batching reorders draws
 
 `[BatchedMaterials] Type = .*OcOt` wraps every type containing `OcOt`, `*Two` included, in

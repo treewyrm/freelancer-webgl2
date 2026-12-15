@@ -221,6 +221,7 @@ game frame to match, so it's what a model viewer, character editor or material p
 | `materialMap`          | A mod's `[MaterialMap]`; retail's `MATERIAL_MAP` when absent            |
 | `sky`                  | `'starsphere'` or `'backdrop'`: drawn at the camera, ignoring depth     |
 | `instance`             | Per-instance ambient and alpha, over the material's                     |
+| `override`             | `{ material, colour }`: drawn through `ColorizeMaterial` (`'colorize'`) or as its wires (`'wire'`), in place of its own materials. The colour is bytes. For both, pass the model twice |
 
 **`SceneEffect`** is `{ instance: EffectInstance, texture, visible? }`. `visible` hides appearances
 without stopping them, which is for an editor.
@@ -243,8 +244,8 @@ glass's least alpha and the backdrop's own near and far planes.
 | `triMeshUvs`     | Its animated UVs at a time, for a `PlacedPart`'s `uvs`; none while the stored ones stand |
 
 A `PlacedPart` is a mesh reference and its world matrix. It may also carry a generated `mesh`, a
-`materialId` override, a `skin`, an eye offset or a sphere's `extent`. A host that poses its own parts
-can build them directly.
+`materialId` override, a `skin`, an eye offset, a sphere's `extent`, or its `wire`, the `VWireData` lines a
+`'wire'` override draws. A host that poses its own parts can build them directly.
 
 `placeParts` draws a part that holds its own mesh, a library `TriMesh`, with no help from the host. One
 that poses its own parts passes both halves of `buildTriMesh` as the part's `mesh` and `reference`. To
@@ -422,7 +423,7 @@ Only `camera`, `aspect`, `ambient`, `lights` and `objects` are required. Everyth
 
 **`SpaceObject`** is one object: its `model`, `position` and bounding `sphere`, and optionally `solar`
 (large, planet, extent), `pilot`, `attached` equipment models, `flares`, a `star` for a sun, a `hitbox`
-for corona rays, `nomad`, `distanceRender`, `lodRange` and a `nebula` hint. Its lighting is computed
+for corona rays, `waypoint`, `nomad`, `distanceRender`, `lodRange` and a `nebula` hint. Its lighting is computed
 per object; the host doesn't light it.
 
 **`SpaceFrame.effectViews`** gives each of `scene.effects` its fate this frame, in order: `draw`,
@@ -494,6 +495,19 @@ A `SpaceAsteroidField` is a `CubeField` with its merged cube mesh, colours and o
 | `LightBlink`           | Its blink. Keep one per light                                           |
 | `flareQuads`           | Its screen quads                                                        |
 | `SpaceFlare`           | `{ light, world, blink? }`, for `SpaceObject.flares`                    |
+
+### The waypoint marker
+
+Place `[Solar] nickname = waypoint`'s model with `placeParts(model, waypointWorld(position, angle))` and no
+`camera`, and give its `SpaceObject` a `waypoint`. The frame colours, outlines, grows and fades it.
+
+| Export                 | Does                                                                    |
+| ---------------------- | ----------------------------------------------------------------------- |
+| `Waypoint`             | `{ player?, wires?, limits? }`: the ship it grows and fades by, game option 0xb |
+| `waypointWorld`        | `(position, angle)`: where its model stands                             |
+| `waypointAngle`        | `(angle, seconds)`: its spin                                            |
+| `waypointSize`, `waypointFade` | By the distance from the player                                 |
+| `RETAIL_WAYPOINT_LIMITS` | Its colours, distances and speeds                                     |
 
 ### Effects in space
 

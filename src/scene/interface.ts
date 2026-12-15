@@ -10,6 +10,7 @@ import {
   collectModel,
   hooksOf,
   RETAIL_FRAME_LIMITS,
+  type ByteColour,
   type Draw,
   type Frame,
   type FrameLimits,
@@ -37,7 +38,8 @@ export interface InterfaceScene {
   /**
    * In draw order, which is all the order there is: nothing tests depth. Each model is placed in
    * interface space, its tint in `instance` (`SetHolderTint`): over `Ac` and `Oc` of a `ui_*`
-   * material, which `HUDIconMaterial` draws; ignored by any other.
+   * material, which `HUDIconMaterial` draws; ignored by any other. A control's glow or outline is the
+   * same model again, after it, through a `wire` override (`0x434630`, `0x434670`).
    */
   models: SceneModel[]
   /** Seconds, for material UV animation. 0 when absent. */
@@ -101,7 +103,7 @@ export const collectInterfaceFrame = ({
 }
 
 /** An `ARGB` colour as the interface keeps it: red, green, blue and alpha bytes. */
-export type InterfaceColour = readonly [number, number, number, number]
+export type InterfaceColour = ByteColour
 
 /** The interface palette (`0x561be0`–`0x561c7c`): cyan idle, amber, and the pulse's middle grey. */
 export const INTERFACE_CYAN: InterfaceColour = [0x87, 0xc3, 0xe0, 0xff]

@@ -1662,3 +1662,52 @@ test('ortho: a sun is its glow, facing up the view, and a light flares nowhere',
   assert.equal(frame.screenQuads, undefined)
   assert.equal(frame.afterEffects, undefined)
 })
+
+test("a waypoint's marker draws its faces, then its lines, under the last object's lights", () => {
+  const wire = { meshId: 1, vertexStart: 0, vertexCount: 2, vertexRange: 2 }
+  const marker = (fields: Partial<SpaceObject> = {}): SpaceObject => {
+    const object = objectOf('marker', 5000, { waypoint: {}, ...fields })
+    const [part] = object.model.parts
+
+    object.model.parts = [{ ...part!, wire: { ...wire, indices: new Uint16Array([0, 1]) } }]
+    return object
+  }
+  const light: SpaceLight = {
+    type: 'directional',
+    position: { x: 0, y: 0, z: 0 },
+    direction: { x: 0, y: 0, z: -1 },
+    color: { x: 1, y: 1, z: 1 },
+    range: 100000,
+  } as SpaceLight
+  const ambient = { x: 51, y: 51, z: 51 }
+  const { draws } = collectSpaceFrame(
+    sceneOf([marker(), objectOf('hull', 6000)], { lights: [light], ambient }),
+  )
+  const [hull, faces, lines] = draws
+
+  assert.equal(draws.length, 3)
+  assert.deepEqual(faces!.lights, hull!.lights)
+  assert.deepEqual(faces!.sceneAmbient, hull!.sceneAmbient)
+  // The lines bring their own ambient.
+  assert.deepEqual(lines!.lights, hull!.lights)
+  assert.deepEqual(lines!.sceneAmbient, { x: 1, y: 128 / 255, z: 1 })
+  assert.deepEqual([faces!.depthFunc, faces!.depthWrite], ['always', true])
+
+  // 10000 from the player it stands five times as big, about its own place.
+  const grown = collectSpaceFrame(
+    sceneOf([marker({ waypoint: { player: { x: 0, y: 0, z: 5000 } } })]),
+  ).draws[0]!
+
+  assert.ok(Math.abs(grown.world.x.x - 5) < 1e-6)
+  assert.ok(Math.abs(grown.world.w.z + 5000) < 1e-6)
+
+  // With the game's wires off, its faces alone; and nothing at all once the player is there, to see.
+  const off = collectSpaceFrame(
+    sceneOf([marker({ waypoint: { wires: false, player: { x: 0, y: 0, z: -4990 } } })]),
+  ).draws
+
+  assert.deepEqual(
+    off.map(({ diffuse }) => diffuse[3]),
+    [0],
+  )
+})

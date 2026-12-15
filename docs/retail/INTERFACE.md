@@ -80,6 +80,9 @@ green and blue over 255 into `Ac`, alpha over 255 into `Oc` (decomp). Only one m
 
 A control's **glow** is not a glow: a `WireMaterial` pass over the model's `VWireData` as lines, only
 with game option `0xb` (`FUN_00434630` → `FUN_00434310`; decomp). Nothing on the nav bar draws one.
+An outlined control (`FUN_00434670`) is a `ColorizeMaterial` pass at alpha 0, which shows nothing here, then
+the same lines. Here either is the model again with a `wire` `override`, whose lines come out at the colour
+squared ([MATERIALS.md](MATERIALS.md#colorize-and-wire)).
 
 ## Colours
 

@@ -7,6 +7,7 @@ import {
   VertexFormat,
   type VMeshData,
   type VMeshRef,
+  type VMeshWire,
 } from '@treewyrm/freelancer/vmesh'
 
 /** Fixed attribute locations, so every program fits every mesh. */
@@ -119,3 +120,9 @@ export const planReference = (data: VMeshData, reference: VMeshRef): ReferencePl
 
   return { indices, groups }
 }
+
+/** A wire overlay's lines made absolute, as `FVmeshWireInstance::Draw` draws them from its `IbBias`. */
+export const planWire = ({ indices, vertexStart }: VMeshWire): ReferencePlan => ({
+  indices: indices.map((index) => index + vertexStart),
+  groups: [],
+})

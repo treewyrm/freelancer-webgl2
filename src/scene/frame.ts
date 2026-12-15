@@ -22,6 +22,7 @@ import {
   VertexFormat,
   type VMeshData,
   type VMeshRef,
+  type VMeshWire,
 } from '@treewyrm/freelancer/vmesh'
 import { collectEffect, type EffectDraw } from '#/alchemy/draw.js'
 import { buildTriMesh, triMeshUvs } from '#/mesh/trimesh.js'
@@ -99,6 +100,24 @@ export interface PlacedPart {
   eyeOffset?: [number, number]
   /** What the engine tells a sphere's shell of its size. Anything else reads 1 (`Field20` unset). */
   extent?: number
+  /** Its `VWireData`, the lines a `wire` override draws in place of its faces. */
+  wire?: VMeshWire
+}
+
+/** A colour as the client passes it: red, green, blue and alpha bytes. */
+export type ByteColour = readonly [number, number, number, number]
+
+/**
+ * A material the client draws a whole instance through, in place of the model's own
+ * (`FFLAppearanceBase::GetOverrideMaterial`). Two passes are two models, as they're two submits.
+ */
+export interface ModelOverride {
+  /**
+   * `colorize` is `ColorizeMaterial`: the model's own textures under this colour. `wire` is
+   * `WireMaterial`: each part's `wire`, as lines. Game option 0xb turns those off, so the host decides.
+   */
+  material: 'colorize' | 'wire'
+  colour: ByteColour
 }
 
 export interface SceneModel {
@@ -127,6 +146,8 @@ export interface SceneModel {
    * sets it, so without it they use the material's own.
    */
   instance?: { ambient: Vector3; alpha: number }
+  /** In place of its materials. `cloaked` and `environment` are overrides too, and give way to it. */
+  override?: ModelOverride
 }
 
 export interface PlaceOptions {
@@ -240,7 +261,9 @@ export interface Draw {
   part?: PlacedPart
   /** The mesh was built for this frame alone: the renderer frees it once the frame's drawn. */
   transient?: boolean
-  /** Into the reference's planned index buffer. */
+  /** Drawn in place of the reference's faces: these lines, from the same mesh library. */
+  wire?: VMeshWire
+  /** Into the reference's planned index buffer, or the wire's. */
   byteOffset: number
   count: number
   world: Matrix4
@@ -538,6 +561,110 @@ const cloak = (
     : { ...plain, alpha, blend: false }
 }
 
+/** Each byte over 255, as floats (`0x434071`). */
+const unitColour = (colour: ByteColour): [number, number, number, number] => {
+  const unit = (at: number) => Math.fround(colour[at]! / 255)
+
+  return [unit(0), unit(1), unit(2), unit(3)]
+}
+
+/**
+ * `BindColorize` (`0x66f4d20`): the material binds as usual, so its textures stay, then the whole
+ * colour block is replaced, white but for the colour as its ambient, the alpha times the material's
+ * own `Oc`. It submits itself, once and at once: no second pass, no alpha cut, no batch, no reflection.
+ */
+const colorize = (
+  { alpha: bound, mask }: Pass,
+  kind: MaterialClass,
+  material: Material,
+  colour: ByteColour,
+): Pass => {
+  // `GetParameterValue(5)`, for the classes whose sixth property is `Oc`. Nomad's is taken as 1.
+  const own = kind === 'nomad' ? 1 : (bound ?? material.opacity ?? 1)
+  const alpha = Math.fround(own * unitColour(colour)[3])
+
+  return {
+    cull: 'back',
+    negateNormals: false,
+    normalizeNormals: false,
+    blend: alpha < 1,
+    alphaReference: DEVICE_ALPHA_REFERENCE,
+    unlit: false,
+    alpha,
+    ...(mask === undefined ? {} : { mask }),
+  }
+}
+
+/** The block itself, over what the class would draw with, and over the states it would have set. */
+const colourBlock = (colour: ByteColour, alpha: number): Partial<Draw> => {
+  const [x, y, z] = unitColour(colour)
+
+  return {
+    diffuse: [1, 1, 1, alpha],
+    ambient: { x, y, z },
+    emissive: BLACK,
+    sceneAmbient: undefined,
+    nomad: false,
+  }
+}
+
+// `BindWire`'s threshold, a double (`0x6702818`).
+const WIRE_OPAQUE = 0.99
+
+/**
+ * `SubmitWireGeometry` (`0x66fb540`): a part's `VWireData` as lines, once for each of its groups whose
+ * vertices start at 0, which in retail is one. Untextured and lit, its material's ambient the colour and
+ * the scene's the same colour again, as bytes (`0x66fb5fa`), so unlit lines show it squared. The rest of
+ * its block is white, at the colour's alpha, and takes the lights. Vertex colours stay off.
+ *
+ * A part with no `VWireData` falls back to its mesh's edges, which only a `TriMesh` may hold
+ * (`0x66fb69a`): not built, as no retail one is drawn so.
+ */
+const wireDraws = (
+  part: PlacedPart,
+  wire: VMeshWire,
+  partMesh: VMeshData,
+  mesh: VMeshData,
+  colour: ByteColour,
+): Draw[] => {
+  const [x, y, z, alpha] = unitColour(colour)
+  const byte = (value: number) => Math.trunc(value * 255) / 255
+  const { reference, world } = part
+  const draw: Draw = {
+    mesh,
+    reference,
+    part,
+    wire,
+    byteOffset: 0,
+    count: wire.indices.length,
+    world,
+    materialName: 'WireMaterial',
+    diffuse: [1, 1, 1, alpha],
+    ambient: { x, y, z },
+    emissive: BLACK,
+    sceneAmbient: { x: byte(x), y: byte(y), z: byte(z) },
+    colorVertex: false,
+    nomad: false,
+    cull: 'back',
+    depthWrite: true,
+    depthFunc: 'less',
+    negateNormals: false,
+    normalizeNormals: false,
+    blend: alpha < WIRE_OPAQUE,
+    blendMode: 'alpha',
+    unlit: false,
+    alphaReference: DEVICE_ALPHA_REFERENCE,
+    alphaFunction: 'greater',
+  }
+
+  return [...getMeshDraw(partMesh, reference)]
+    .filter(
+      ({ baseVertex, elementCount, numVertices }) =>
+        baseVertex === reference.vertexStart && elementCount > 0 && numVertices > 0,
+    )
+    .map(() => draw)
+}
+
 // Truncated to the byte `SubmitNomadGeometry` writes, after the smoothstep of `NomadFadeFromValue`.
 const nomadAlpha = (fade: number): number => {
   const delta = Math.min(Math.max(1 - fade, 0), 1)
@@ -793,12 +920,14 @@ const placedPart = (
   world: Matrix4,
   { propTime }: PlaceOptions,
 ): PlacedPart => {
-  if (part.type !== 'rigid' || part.part?.type !== 'trimesh') return { reference, world }
+  const wire = part.type === 'rigid' && part.wireframe ? { wire: part.wireframe } : {}
+
+  if (part.type !== 'rigid' || part.part?.type !== 'trimesh') return { reference, world, ...wire }
 
   const { mesh } = buildTriMesh(part.part)
   const uvs = propTime === undefined ? undefined : triMeshUvs(part.part, propTime)
 
-  return { reference, world, mesh, ...(uvs ? { uvs } : {}) }
+  return { reference, world, mesh, ...(uvs ? { uvs } : {}), ...wire }
 }
 
 /** A compound model's parts, depth first (`li_elite`), for a host that doesn't pose its own. */
@@ -1023,6 +1152,7 @@ export const collectModel = (
   viewport?: Viewport,
 ): void => {
   const resolve: Resolve = (name) => entryOf(name, model, unsupported, time)
+  const { override } = model
 
   for (const part of model.parts) {
     const {
@@ -1056,6 +1186,17 @@ export const collectModel = (
         aspect,
         viewport,
       )
+
+    // The override is bound whatever the part's own materials are, found or not.
+    if (override?.material === 'wire') {
+      if (!part.wire) continue
+
+      const lines = model.mesh(part.wire.meshId)
+
+      if (!lines) unsupported.add(`mesh ${part.wire.meshId}`)
+      else if (visible) draws.push(...wireDraws(part, part.wire, mesh, lines, override.colour))
+      continue
+    }
 
     for (const { materialId, startIndex, elementCount } of getMeshDraw(mesh, reference)) {
       const material = model.material(faceMaterial ?? materialId)
@@ -1105,21 +1246,24 @@ export const collectModel = (
       if (!visible) continue
 
       // A queued material's passes stay together, being one submission (`ProcessQueuedBin`).
-      const passes = passesOf(kind, type, material, model, limits).map((pass) =>
-        model.cloaked && kind !== 'nomad'
-          ? cloak(pass, kind, type, material, model.fade ?? 1)
-          : pass,
-      )
+      const own = passesOf(kind, type, material, model, limits)
+      const passes = override
+        ? [colorize(own[0]!, kind, material, override.colour)]
+        : own.map((pass) =>
+            model.cloaked && kind !== 'nomad'
+              ? cloak(pass, kind, type, material, model.fade ?? 1)
+              : pass,
+          )
       const target: Draw[] = []
       // The sky's override calls the batched face's `Submit` itself, so it never reaches a queue
       // (`FMaterialImpl::DrawBackdrop`), and draws where it stands.
-      const queuedHere = queued && !model.sky && BATCHED.test(type) && passes[0]!.blend
+      const queuedHere = queued && !model.sky && !override && BATCHED.test(type) && passes[0]!.blend
 
       if (queuedHere)
         queued.push({ depth: batchDepth(mesh, reference, world, view), draws: target })
 
       const shell =
-        kind === 'atmosphere'
+        kind === 'atmosphere' && !override
           ? atmosphereOf(
               material,
               world,
@@ -1194,6 +1338,7 @@ export const collectModel = (
           ...(cube?.type === 'cube' ? { environmentTexture: cube } : {}),
           ...(part.skin ? { skin: part.skin } : {}),
           ...(part.uvs ? { uvs: part.uvs } : {}),
+          ...(override ? colourBlock(override.colour, alpha!) : {}),
           ...(model.sky ? skyState(model.sky, world, camera, aspect, limits) : {}),
         })
       }

@@ -14,6 +14,7 @@ export {
   isBuiltType,
   placeParts,
   RETAIL_FRAME_LIMITS,
+  type ByteColour,
   type Draw,
   type DrawSkin,
   type DrawTexture,
@@ -21,6 +22,7 @@ export {
   type FrameLimits,
   type FrameHook,
   type HookName,
+  type ModelOverride,
   type PlacedPart,
   type PlaceOptions,
   type Scene,
@@ -179,6 +181,15 @@ export {
   type StarSpine,
   type StarSpines,
 } from '#/scene/corona.js'
+export {
+  RETAIL_WAYPOINT_LIMITS,
+  waypointAngle,
+  waypointFade,
+  waypointSize,
+  waypointWorld,
+  type Waypoint,
+  type WaypointLimits,
+} from '#/scene/waypoint.js'
 export { fillSheetsDraw } from '#/scene/sheets.js'
 export {
   RETAIL_DUST_LIMITS,

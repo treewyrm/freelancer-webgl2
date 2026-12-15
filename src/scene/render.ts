@@ -1,7 +1,12 @@
 /** Executes a frame. All the GL of a game frame lives here, and it owns what it creates. */
 import { Matrix4 } from '@treewyrm/freelancer/math'
 import type { CubeTexture, Texture } from '@treewyrm/freelancer/texture'
-import type { VMeshData, VMeshRef } from '@treewyrm/freelancer/vmesh'
+import {
+  Primitive,
+  type VMeshData,
+  type VMeshRef,
+  type VMeshWire,
+} from '@treewyrm/freelancer/vmesh'
 import { collectEffect, type EffectDraw } from '#/alchemy/draw.js'
 import {
   createEffectRenderer,
@@ -23,7 +28,7 @@ import {
 import { createFlatProgram, type FlatProgram } from '#/material/flat.js'
 import { createScreenQuadRenderer, type ScreenQuadRenderer } from '#/material/screen.js'
 import { createReferenceArray, createVertexBuffer, type ReferenceArray } from '#/mesh/mesh.js'
-import { ATTRIBUTE_LOCATIONS, drawMode, planReference } from '#/mesh/plan.js'
+import { ATTRIBUTE_LOCATIONS, drawMode, planReference, planWire } from '#/mesh/plan.js'
 import {
   createSampler,
   createTexture,
@@ -98,7 +103,7 @@ export interface Renderer {
 interface MeshResources {
   vertices: WebGLBuffer
   influences?: WebGLBuffer
-  references: Map<VMeshRef, ReferenceArray>
+  references: Map<VMeshRef | VMeshWire, ReferenceArray>
   /** For draws that bring their own UVs: arrays reading UV0 from `buffer`, and what it last held. */
   moving?: { buffer: WebGLBuffer; held?: Float32Array; references: Map<VMeshRef, ReferenceArray> }
 }
@@ -227,6 +232,18 @@ export const createRenderer = (gl: WebGL2RenderingContext): Renderer => {
     return array.array
   }
 
+  const wireArrayOf = (mesh: VMeshData, wire: VMeshWire): WebGLVertexArrayObject => {
+    const resources = resourcesOf(mesh)
+    let array = resources.references.get(wire)
+
+    if (!array) {
+      array = createReferenceArray(gl, mesh, resources.vertices, planWire(wire))
+      resources.references.set(wire, array)
+    }
+
+    return array.array
+  }
+
   const textureOf = (entry: Texture | CubeTexture): WebGLTexture => {
     let texture = textures.get(entry)
 
@@ -249,6 +266,14 @@ export const createRenderer = (gl: WebGL2RenderingContext): Renderer => {
 
     return sampler
   }
+
+  const drawElements = ({ mesh, wire, count, byteOffset }: Draw) =>
+    gl.drawElements(
+      drawMode(wire ? Primitive.LineList : mesh.primitive),
+      count,
+      gl.UNSIGNED_SHORT,
+      byteOffset,
+    )
 
   const render = (
     frame: Frame,
@@ -367,13 +392,12 @@ export const createRenderer = (gl: WebGL2RenderingContext): Renderer => {
           uploaded = draw.skin.bones
         }
 
-        gl.bindVertexArray(arrayOf(draw.mesh, draw.reference, draw.skin?.influences))
-        gl.drawElements(
-          drawMode(draw.mesh.primitive),
-          draw.count,
-          gl.UNSIGNED_SHORT,
-          draw.byteOffset,
+        gl.bindVertexArray(
+          draw.wire
+            ? wireArrayOf(draw.mesh, draw.wire)
+            : arrayOf(draw.mesh, draw.reference, draw.skin?.influences),
         )
+        drawElements(draw)
       }
 
       gl.bindVertexArray(null)
@@ -491,11 +515,13 @@ export const createRenderer = (gl: WebGL2RenderingContext): Renderer => {
       }
 
       gl.bindVertexArray(
-        draw.uvs
-          ? movingArrayOf(draw.mesh, draw.reference, draw.uvs)
-          : arrayOf(draw.mesh, draw.reference, draw.skin?.influences),
+        draw.wire
+          ? wireArrayOf(draw.mesh, draw.wire)
+          : draw.uvs
+            ? movingArrayOf(draw.mesh, draw.reference, draw.uvs)
+            : arrayOf(draw.mesh, draw.reference, draw.skin?.influences),
       )
-      gl.drawElements(drawMode(draw.mesh.primitive), draw.count, gl.UNSIGNED_SHORT, draw.byteOffset)
+      drawElements(draw)
     }
 
     frame.draws.forEach((draw, at) => {
