@@ -49,7 +49,7 @@ comparable with a capture from retail. The **renderer** draws a frame and owns e
 | `src/index.ts`     | The entry point: every public export                          | Yes    |
 | `src/gl/`          | Context and program creation                                  | Partly |
 | `src/texture/`     | Texture upload plans and samplers                             | No     |
-| `src/mesh/`        | Vertex layouts, index plans, generated sphere patches         | Partly |
+| `src/mesh/`        | Vertex layouts, index plans, sphere patches, parts' own meshes | Partly |
 | `src/material/`    | `[MaterialMap]`, one GLSL program per material family         | Partly |
 | `src/scene/`       | Camera, frames, lights, space, rooms, everything in a system  | Yes    |
 | `src/deformable/`  | Skinned meshes, bone tables, switch tables, animation mixer   | Yes    |
@@ -239,10 +239,16 @@ glass's least alpha and the backdrop's own near and far planes.
 | `partTransforms` | Every part's world transform, `W_child = W_parent · L_child`                |
 | `attachJoint`    | The joint that hangs a child's hardpoint on a parent's, as equipment mounts |
 | `instanceExtent` | A model's bounding sphere as it loads                                       |
+| `buildTriMesh`   | A part's own mesh (`TriMesh`) as `{ mesh, reference }`, the same objects each time |
 
 A `PlacedPart` is a mesh reference and its world matrix. It may also carry a generated `mesh`, a
 `materialId` override, a `skin`, an eye offset or a sphere's `extent`. A host that poses its own parts
 can build them directly.
+
+`placeParts` draws a part that holds its own mesh, a library `TriMesh`, with no help from the host. One
+that poses its own parts passes both halves of `buildTriMesh` as the part's `mesh` and `reference`. Its
+UV animation isn't played yet, so it stands at the UVs stored in the file. To show an edited mesh, pass a
+new `TriMesh`: the built one is kept by identity.
 
 ### Level of detail
 
@@ -256,6 +262,7 @@ can build them directly.
 | `levelEnds`   | Each level's end for a part, the lists over the model's own `Switch2`        |
 | `levelMetric` | What a level is picked by: the view depth of the part's centre, by the view's width |
 | `levelAt`     | The level for a metric, or none past the last                                |
+| `levelReference` | The mesh reference at a level, whatever the distance                      |
 
 ### Camera
 

@@ -1,7 +1,8 @@
 /** Which detail level a part draws: `rendcomp.dll`'s selector, and an archetype's INI over `Switch2`. */
 import { Matrix4 } from '@treewyrm/freelancer/math'
 import type { MeshSource } from '@treewyrm/freelancer/rigid'
-import type { VMeshPart } from '@treewyrm/freelancer/vmesh'
+import type { VMeshPart, VMeshRef } from '@treewyrm/freelancer/vmesh'
+import { buildTriMesh } from '#/mesh/trimesh.js'
 import { sizeDepth, viewMatrix, type Camera } from './camera.js'
 
 /** One level-of-detail list an archetype writes: its own `LODranges`, or a `[LOD]` block's. */
@@ -82,8 +83,27 @@ const walkRanges = (
   return { ends, largest }
 }
 
-const levelCount = (source: MeshSource): number =>
-  source.type === 'vmeshpart' ? 1 : (source.ranges ?? [0, NaN]).length - 1
+// Anything but a `MultiLevel` is one level (`0x6c33fe0`).
+const BARE = [0, 1e6]
+
+const switchesOf = (source: MeshSource): readonly number[] =>
+  source.type === 'multilevel' ? (source.ranges ?? [0, NaN]) : BARE
+
+/** A level as the mesh reference it draws, a part's own mesh having one built for it. */
+const partAt = (source: MeshSource, level: number): VMeshPart | undefined => {
+  switch (source.type) {
+    case 'multilevel':
+      return source.levels[level]
+    case 'trimesh':
+      return { type: 'vmeshpart', reference: buildTriMesh(source).reference }
+    case 'vmeshpart':
+      return source
+  }
+}
+
+/** The reference at a level, however far the camera. */
+export const levelReference = (source: MeshSource, level: number): VMeshRef | undefined =>
+  partAt(source, level)?.reference
 
 /**
  * The archetype's `LodPick` (`ComputeLodPickThis`, `0x4021b0`): the largest range any part's list
@@ -97,15 +117,12 @@ export const lodRange = (
   let largest = -1
 
   for (const { source, name } of parts) {
-    const walked = walkRanges(levelCount(source), name, lists, detail)
+    const walked = walkRanges(switchesOf(source).length - 1, name, lists, detail)
     if (walked) largest = Math.max(largest, walked.largest)
   }
 
   return largest
 }
-
-// A bare `VMeshPart` is one level (`0x6c33fe0`).
-const BARE = [0, 1e6]
 
 /**
  * Each level's end, in `Switch2`'s unit. The first list with no `obj` or with this part's name
@@ -119,8 +136,7 @@ export const levelEnds = (
   lists: readonly LodList[] = [],
   { detail = 0.75 }: LodDetail = {},
 ): number[] => {
-  const switches = source.type === 'vmeshpart' ? BARE : (source.ranges ?? [0, NaN])
-  const ends = switches.slice(1)
+  const ends = switchesOf(source).slice(1)
   const walked = walkRanges(ends.length, name, lists, detail)
 
   return walked ? ends.map((end, at) => walked.ends[at] ?? end) : ends
@@ -128,7 +144,8 @@ export const levelEnds = (
 
 /**
  * `LodSetPick` (`0x6c32040`): the first level whose end reaches the metric. Only ends are read, so a
- * level ending under the one before it is never chosen. Past the last, the part draws nothing.
+ * level ending under the one before it is never chosen. Past the last, the part draws nothing. A
+ * `TriMesh` answers with its built reference, whose mesh is `buildTriMesh`'s.
  */
 export const levelAt = (
   source: MeshSource,
@@ -136,8 +153,7 @@ export const levelAt = (
   ends: readonly number[],
 ): VMeshPart | undefined => {
   const level = ends.findIndex((end) => end >= metric)
-  if (level < 0) return undefined
-  return source.type === 'vmeshpart' ? source : source.levels[level]
+  return level < 0 ? undefined : partAt(source, level)
 }
 
 export const largestAxis = ({ x, y, z }: Matrix4): number =>
@@ -155,8 +171,7 @@ export const levelMetric = (
   transform: Matrix4,
   camera: Camera,
 ): number => {
-  const first = source.type === 'vmeshpart' ? source : source.levels[0]
-  const centre = first?.reference.boundingSphere.center ?? { x: 0, y: 0, z: 0 }
+  const centre = partAt(source, 0)?.reference.boundingSphere.center ?? { x: 0, y: 0, z: 0 }
   const { z } = Matrix4.transformPoint(centre, Matrix4.multiply(viewMatrix(camera), part))
 
   // `|z| · tan(fovx½)` is the view's half-width at that depth, which under `ortho` is its own.

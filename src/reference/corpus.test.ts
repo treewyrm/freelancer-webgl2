@@ -124,7 +124,8 @@ test('every retail model plans a frame, and what is left is known', { skip }, ()
     }
   }
 
-  assert.deepEqual([models, failed, draws], [1852, 0, 17465])
+  // Two of them are `tlrtube.3db`'s, the one part with a mesh of its own.
+  assert.deepEqual([models, failed, draws], [1852, 0, 17467])
 
   // Registered by no DLL, so they draw nothing in retail either: the two the map can't rescue.
   assert.deepEqual([...unregistered].sort(), ['Helicopter.tga030123140205', 'lib_eq_08.tga'])

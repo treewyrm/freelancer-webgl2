@@ -145,6 +145,11 @@ that. A real driver may read it as white, and then all of these change together.
 **What does a UV set the mesh hasn't got read?** The rig gives a constant (0, 0) (`bands_one_uv`), so
 the 52 retail draws asking for one show flat detail here. A real driver may differ.
 
+**A part's own mesh (`TriMesh`) has no capture.** The build follows `rendcomp.dll`'s loader, and draws what
+the same mesh in a library would, pixel for pixel. Retail never shows its one such file,
+`FX/MISC/tlrtube.3db`; naming it as a solar's `DA_archetype` would put it in a reference scene, if the game
+loads it there.
+
 **Nomad's picture misses by more than the rest**: `no_fighter` is 97.1% within 2, mean 0.58, with state
 and every vertex matching. The suspicion is where each GPU places a nearest-mip transition; it has its
 own limit until a real GPU can say.

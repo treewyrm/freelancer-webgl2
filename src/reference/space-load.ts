@@ -25,7 +25,7 @@ import type { Camera } from '#/scene/camera.js'
 import { placeParts, type PlacedPart, type PlaceOptions, type SceneModel } from '#/scene/frame.js'
 import { attachJoint, partTransforms } from '#/scene/hierarchy.js'
 import { LightBlink, RETAIL_FLARE_LIGHT, type FlareLight, type SpaceFlare } from '#/scene/flare.js'
-import { lodRange, type LodList } from '#/scene/level.js'
+import { levelReference, lodRange, type LodList } from '#/scene/level.js'
 import type { Graph, SpaceLight } from '#/scene/light.js'
 import {
   Clouds,
@@ -286,7 +286,7 @@ const rootLevel = (model: RigidModel) => {
   const root = model.type === 'compound' ? model.part : model
   const source = root.type === 'rigid' ? root.part : undefined
 
-  return source?.type === 'multilevel' ? source.levels[0] : source
+  return source && levelReference(source, 0)
 }
 
 const bodySphere = async (
@@ -1576,7 +1576,8 @@ const loadField = async (
     const source = model.type === 'rigid' ? model.part : undefined
     if (!source) return undefined
 
-    const level = source.type === 'multilevel' ? source.levels[0]! : source
+    const level = source.type === 'multilevel' ? source.levels[0] : source
+    if (level?.type !== 'vmeshpart') return undefined
 
     return {
       mesh: getMesh(readVMeshLibrary(root), level.reference.meshId)!,
@@ -2023,9 +2024,7 @@ export const loadSystem = async (
     // `CObject::Radius`, which the engine sets from its instance's extent: the root part's top level
     // (`space_solar_plant`'s 86.8, where its `.sur` is 264.6), or a planet's sphere.
     const extent =
-      model.type === 'sphere'
-        ? model.radius
-        : (rootLevel(model)?.reference.boundingSphere.radius ?? radius)
+      model.type === 'sphere' ? model.radius : (rootLevel(model)?.boundingSphere.radius ?? radius)
     const range = lodRange(sources(model), lists, { detail })
     const jointState = await animate(section, loadout)
     const attached = await attach(model, section, world, jointState, loadout)

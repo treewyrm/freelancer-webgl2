@@ -15,6 +15,7 @@ import {
   type VMeshData,
   type VMeshRef,
 } from '@treewyrm/freelancer/vmesh'
+import { expandStrip } from '#/mesh/strip.js'
 import type { Camera } from '#/scene/camera.js'
 import { partTransforms } from '#/scene/hierarchy.js'
 import type { DrawSkin, PlacedPart } from '#/scene/frame.js'
@@ -35,22 +36,6 @@ export interface SkinMesh {
   reference: VMeshRef
   /** Four bone indices, then four weights, per vertex. */
   influences: Float32Array
-}
-
-/** `ExpandTristrip` (`0x65f7d70`), which every strip goes through at load: what has no area goes. */
-const expanded = (indices: Uint16Array): number[] => {
-  const out: number[] = []
-
-  for (let at = 0; at + 2 < indices.length; at++) {
-    const [a, b, c] = [indices[at]!, indices[at + 1]!, indices[at + 2]!]
-    if (a === b || b === c || a === c) continue
-
-    // A strip's winding alternates, so odd triangles swap their last two to stay one way.
-    if (at % 2 === 0) out.push(a, b, c)
-    else out.push(a, c, b)
-  }
-
-  return out
 }
 
 const buildSkin = ({ geometry, groups }: Level, bones: number): SkinMesh => {
@@ -120,7 +105,7 @@ const buildSkin = ({ geometry, groups }: Level, bones: number): SkinMesh => {
   // `DrawFaceGroup` skips an empty group.
   const drawn = groups.filter(({ indices }) => indices.length > 0)
   const lists = drawn.map(({ indices, primitive }) =>
-    primitive === 'list' ? [...indices] : expanded(indices),
+    primitive === 'list' ? [...indices] : expandStrip(indices),
   )
   const radius = Math.hypot(max.x - min.x, max.y - min.y, max.z - min.z) / 2
   const center = { x: (min.x + max.x) / 2, y: (min.y + max.y) / 2, z: (min.z + max.z) / 2 }

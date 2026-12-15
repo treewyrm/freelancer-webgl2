@@ -6,6 +6,7 @@
 import { Matrix4, type Vector3 } from '@treewyrm/freelancer/math'
 import type { CompoundNode } from '@treewyrm/freelancer/compound'
 import type { RigidModel, RigidPart } from '@treewyrm/freelancer/rigid'
+import { levelReference } from './level.js'
 
 export interface Extent {
   /** In the model's own space. */
@@ -24,8 +25,7 @@ const ownSphere = (part: RigidPart): Extent => {
   if (part.type === 'sphere') return { center: ORIGIN, radius: part.radius }
   if (part.type !== 'rigid' || !part.part) return { center: ORIGIN, radius: 0 }
 
-  const source = part.part
-  const reference = source.type === 'multilevel' ? source.levels[0]?.reference : source.reference
+  const reference = levelReference(part.part, 0)
 
   return reference
     ? { center: reference.boundingSphere.center, radius: reference.boundingSphere.radius }

@@ -344,7 +344,7 @@ test('each part stands where retail drew it', { skip }, () => {
   for (const [part, world] of transforms) {
     const source = part.part.type === 'rigid' ? part.part.part : undefined
     const level = source && 'levels' in source ? source.levels[0] : source
-    if (!level) continue
+    if (level?.type !== 'vmeshpart') continue
 
     const modelView = columns(Matrix4.multiply(view, world))
 

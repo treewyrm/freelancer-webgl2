@@ -24,6 +24,7 @@ import {
   type VMeshRef,
 } from '@treewyrm/freelancer/vmesh'
 import { collectEffect, type EffectDraw } from '#/alchemy/draw.js'
+import { buildTriMesh } from '#/mesh/trimesh.js'
 import type { EffectInstance } from '#/alchemy/effect.js'
 import type { EffectNode } from '#/alchemy/tree.js'
 import { mapMaterialType, REGISTERED_TYPES, type MaterialMapRule } from '#/material/map.js'
@@ -39,7 +40,14 @@ import {
 } from './camera.js'
 import { partTransforms } from './hierarchy.js'
 import { sampleUvAnimation, type UvTransform } from './uv-animation.js'
-import { largestAxis, levelAt, levelEnds, levelMetric, type LodList } from './level.js'
+import {
+  largestAxis,
+  levelAt,
+  levelEnds,
+  levelMetric,
+  levelReference,
+  type LodList,
+} from './level.js'
 import type { ScreenQuad } from './flare.js'
 import type { Fog } from './nebula.js'
 
@@ -78,7 +86,7 @@ export interface DrawSkin {
 export interface PlacedPart {
   reference: VMeshRef
   world: Matrix4
-  /** A generated mesh, which no library holds: a sphere's patch. */
+  /** A mesh no library holds: a sphere's patch, or a part's own. */
   mesh?: VMeshData
   /** Over each group's own, as a sphere's face names its material and its patch can't. */
   materialId?: number
@@ -764,9 +772,15 @@ const referenceOf = (
       levelEnds(source, name, lod, { detail }),
     )?.reference
 
-  if (source.type !== 'multilevel') return source.reference
-  return source.levels[Math.min(level ?? 0, source.levels.length - 1)]?.reference
+  const last = source.type === 'multilevel' ? source.levels.length - 1 : 0
+  return levelReference(source, Math.min(level ?? 0, last))
 }
+
+/** A part's own mesh goes with it, since no library holds it. */
+const placedPart = (part: RigidPart, reference: VMeshRef, world: Matrix4): PlacedPart =>
+  part.type === 'rigid' && part.part?.type === 'trimesh'
+    ? { reference, world, mesh: buildTriMesh(part.part).mesh }
+    : { reference, world }
 
 /** A compound model's parts, depth first (`li_elite`), for a host that doesn't pose its own. */
 export const placeParts = (
@@ -778,7 +792,7 @@ export const placeParts = (
   if (root.type !== 'compound') {
     const reference = referenceOf(root, 'Root', transform, transform, options)
 
-    return reference ? [{ reference, world: transform }] : []
+    return reference ? [placedPart(root, reference, transform)] : []
   }
 
   const parts: PlacedPart[] = []
@@ -787,7 +801,7 @@ export const placeParts = (
     if (options.visible && !options.visible(node)) continue
 
     const reference = referenceOf(node.part, node.name, world, transform, options)
-    if (reference) parts.push({ reference, world })
+    if (reference) parts.push(placedPart(node.part, reference, world))
   }
 
   return parts
