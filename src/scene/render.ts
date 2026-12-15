@@ -99,6 +99,8 @@ interface MeshResources {
   vertices: WebGLBuffer
   influences?: WebGLBuffer
   references: Map<VMeshRef, ReferenceArray>
+  /** For draws that bring their own UVs: arrays reading UV0 from `buffer`, and what it last held. */
+  moving?: { buffer: WebGLBuffer; held?: Float32Array; references: Map<VMeshRef, ReferenceArray> }
 }
 
 /**
@@ -132,14 +134,62 @@ export const createRenderer = (gl: WebGL2RenderingContext): Renderer => {
   gl.canvas.addEventListener('webglcontextlost', onLost)
   gl.canvas.addEventListener('webglcontextrestored', onRestored)
 
-  const freeMesh = ({ vertices, influences, references }: MeshResources) => {
+  const freeMesh = ({ vertices, influences, references, moving }: MeshResources) => {
     gl.deleteBuffer(vertices)
     if (influences) gl.deleteBuffer(influences)
+    if (moving) gl.deleteBuffer(moving.buffer)
 
-    for (const { array, elements } of references.values()) {
+    for (const { array, elements } of [
+      ...references.values(),
+      ...(moving?.references.values() ?? []),
+    ]) {
       gl.deleteVertexArray(array)
       gl.deleteBuffer(elements)
     }
+  }
+
+  const resourcesOf = (mesh: VMeshData): MeshResources => {
+    let resources = meshes.get(mesh)
+
+    if (!resources) {
+      resources = { vertices: createVertexBuffer(gl, mesh), references: new Map() }
+      meshes.set(mesh, resources)
+    }
+
+    return resources
+  }
+
+  /** The array for a draw with UVs of its own. Instances share the buffer, refilled as they change. */
+  const movingArrayOf = (
+    mesh: VMeshData,
+    reference: VMeshRef,
+    uvs: Float32Array,
+  ): WebGLVertexArrayObject => {
+    const resources = resourcesOf(mesh)
+    const moving: NonNullable<MeshResources['moving']> = (resources.moving ??= {
+      buffer: gl.createBuffer(),
+      references: new Map(),
+    })
+    let array = moving.references.get(reference)
+
+    if (!array) {
+      array = createReferenceArray(gl, mesh, resources.vertices, planReference(mesh, reference))
+      gl.bindVertexArray(array.array)
+      gl.bindBuffer(gl.ARRAY_BUFFER, moving.buffer)
+      gl.enableVertexAttribArray(ATTRIBUTE_LOCATIONS.uv0)
+      gl.vertexAttribPointer(ATTRIBUTE_LOCATIONS.uv0, 2, gl.FLOAT, false, 0, 0)
+      gl.bindVertexArray(null)
+      moving.references.set(reference, array)
+    }
+
+    if (moving.held !== uvs) {
+      gl.bindBuffer(gl.ARRAY_BUFFER, moving.buffer)
+      gl.bufferData(gl.ARRAY_BUFFER, uvs, gl.DYNAMIC_DRAW)
+      moving.held = uvs
+    }
+
+    gl.bindBuffer(gl.ARRAY_BUFFER, null)
+    return array.array
   }
 
   const arrayOf = (
@@ -147,12 +197,7 @@ export const createRenderer = (gl: WebGL2RenderingContext): Renderer => {
     reference: VMeshRef,
     influences?: Float32Array,
   ): WebGLVertexArrayObject => {
-    let resources = meshes.get(mesh)
-
-    if (!resources) {
-      resources = { vertices: createVertexBuffer(gl, mesh), references: new Map() }
-      meshes.set(mesh, resources)
-    }
+    const resources = resourcesOf(mesh)
 
     let array = resources.references.get(reference)
 
@@ -445,7 +490,11 @@ export const createRenderer = (gl: WebGL2RenderingContext): Renderer => {
         uploaded = draw.skin.bones
       }
 
-      gl.bindVertexArray(arrayOf(draw.mesh, draw.reference, draw.skin?.influences))
+      gl.bindVertexArray(
+        draw.uvs
+          ? movingArrayOf(draw.mesh, draw.reference, draw.uvs)
+          : arrayOf(draw.mesh, draw.reference, draw.skin?.influences),
+      )
       gl.drawElements(drawMode(draw.mesh.primitive), draw.count, gl.UNSIGNED_SHORT, draw.byteOffset)
     }
 

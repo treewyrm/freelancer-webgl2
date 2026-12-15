@@ -368,7 +368,7 @@ export {
 } from '#/scene/sphere.js'
 export { MATERIAL_MAP, mapMaterialType, type MaterialMapRule } from '#/material/map.js'
 export { sampleUvAnimation, type UvTransform } from '#/scene/uv-animation.js'
-export { buildTriMesh, type BuiltTriMesh } from '#/mesh/trimesh.js'
+export { buildTriMesh, triMeshUvs, type BuiltTriMesh } from '#/mesh/trimesh.js'
 export {
   levelAt,
   levelEnds,

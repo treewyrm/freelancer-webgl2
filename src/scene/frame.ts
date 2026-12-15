@@ -24,7 +24,7 @@ import {
   type VMeshRef,
 } from '@treewyrm/freelancer/vmesh'
 import { collectEffect, type EffectDraw } from '#/alchemy/draw.js'
-import { buildTriMesh } from '#/mesh/trimesh.js'
+import { buildTriMesh, triMeshUvs } from '#/mesh/trimesh.js'
 import type { EffectInstance } from '#/alchemy/effect.js'
 import type { EffectNode } from '#/alchemy/tree.js'
 import { mapMaterialType, REGISTERED_TYPES, type MaterialMapRule } from '#/material/map.js'
@@ -93,6 +93,8 @@ export interface PlacedPart {
   /** That material's name, as the file writes it, for a report: an id can't be read back. */
   materialName?: string
   skin?: DrawSkin
+  /** In place of the mesh's first UV set, two a vertex: `triMeshUvs`. */
+  uvs?: Float32Array
   /** Added to an `EyeMaterial` group's UVs, as its eye bone turns. */
   eyeOffset?: [number, number]
   /** What the engine tells a sphere's shell of its size. Anything else reads 1 (`Field20` unset). */
@@ -139,6 +141,12 @@ export interface PlaceOptions {
   /** A part left out draws nothing, and its children still do. */
   visible?: (part: CompoundNode<RigidPart>) => boolean
   jointState?: (part: CompoundNode<RigidPart>) => JointState | undefined
+  /**
+   * Seconds a room's or a cutscene's prop has stood there, which its `TriMesh` parts' UV animations
+   * play by. Leave it out for anything else: only `FObjectProp::Update` (`0x446ab0`) asks the engine to
+   * tick meshes, with flag 2 (`engbase.dll` `0x6621ea9`), so in space they stand still.
+   */
+  propTime?: number
 }
 
 /** A running effect, advanced by the host, and where its textures come from. */
@@ -285,6 +293,8 @@ export interface Draw {
   alphaFunction: 'greater' | 'less' | 'always'
   atmosphere?: DrawAtmosphere
   skin?: DrawSkin
+  /** In place of the mesh's first UV set, two a vertex. */
+  uvs?: Float32Array
 }
 
 /**
@@ -777,10 +787,19 @@ const referenceOf = (
 }
 
 /** A part's own mesh goes with it, since no library holds it. */
-const placedPart = (part: RigidPart, reference: VMeshRef, world: Matrix4): PlacedPart =>
-  part.type === 'rigid' && part.part?.type === 'trimesh'
-    ? { reference, world, mesh: buildTriMesh(part.part).mesh }
-    : { reference, world }
+const placedPart = (
+  part: RigidPart,
+  reference: VMeshRef,
+  world: Matrix4,
+  { propTime }: PlaceOptions,
+): PlacedPart => {
+  if (part.type !== 'rigid' || part.part?.type !== 'trimesh') return { reference, world }
+
+  const { mesh } = buildTriMesh(part.part)
+  const uvs = propTime === undefined ? undefined : triMeshUvs(part.part, propTime)
+
+  return { reference, world, mesh, ...(uvs ? { uvs } : {}) }
+}
 
 /** A compound model's parts, depth first (`li_elite`), for a host that doesn't pose its own. */
 export const placeParts = (
@@ -792,7 +811,7 @@ export const placeParts = (
   if (root.type !== 'compound') {
     const reference = referenceOf(root, 'Root', transform, transform, options)
 
-    return reference ? [placedPart(root, reference, transform)] : []
+    return reference ? [placedPart(root, reference, transform, options)] : []
   }
 
   const parts: PlacedPart[] = []
@@ -801,7 +820,7 @@ export const placeParts = (
     if (options.visible && !options.visible(node)) continue
 
     const reference = referenceOf(node.part, node.name, world, transform, options)
-    if (reference) parts.push(placedPart(node.part, reference, world))
+    if (reference) parts.push(placedPart(node.part, reference, world, options))
   }
 
   return parts
@@ -1174,6 +1193,7 @@ export const collectModel = (
           ...pass,
           ...(cube?.type === 'cube' ? { environmentTexture: cube } : {}),
           ...(part.skin ? { skin: part.skin } : {}),
+          ...(part.uvs ? { uvs: part.uvs } : {}),
           ...(model.sky ? skyState(model.sky, world, camera, aspect, limits) : {}),
         })
       }

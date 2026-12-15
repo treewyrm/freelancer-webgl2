@@ -1,5 +1,6 @@
 import type { Material } from '@treewyrm/freelancer/material'
 import { Matrix3, Matrix4 } from '@treewyrm/freelancer/math'
+import type { Texture } from '@treewyrm/freelancer/texture'
 import type { TriMesh } from '@treewyrm/freelancer/rigid'
 import {
   Primitive,
@@ -11,6 +12,9 @@ import type { Fixture } from '#/harness.js'
 import { collectFrame, placeParts, type PlacedPart } from '#/scene/frame.js'
 import { createRenderer } from '#/scene/render.js'
 
+/** Left and right, `r` or `g`. */
+type Side = [string, string]
+
 export interface TriMeshReport {
   error: number
   /** The square drawn from a library mesh, then from the part's own: pixels that differ. */
@@ -20,6 +24,11 @@ export interface TriMeshReport {
   colors: number
   /** The same through a strip. */
   stripDiffering: number
+  /**
+   * Two instances of one mesh, side by side, its stored UVs on a red texel and its animation's on a
+   * green one: each side's colour with the left moving, then the right, then neither.
+   */
+  moving: Side[]
 }
 
 const CORNERS = [
@@ -85,10 +94,37 @@ const own = (primitive: 'list' | 'strip'): TriMesh => ({
 
 const MATERIAL: Material = { name: 'm', type: 'DcDt', diffuse: { x: 1, y: 0.5, z: 0.25 } }
 
+const HALVES: Texture = {
+  name: 'halves',
+  type: 'image',
+  storage: 'targa',
+  format: 'rgba32_8888',
+  width: 2,
+  height: 1,
+  flip: false,
+  levels: [new Uint8Array([255, 0, 0, 255, 0, 255, 0, 255])],
+}
+
+const MOVING: TriMesh = {
+  type: 'trimesh',
+  groups: own('list').groups,
+  geometry: {
+    ...own('list').geometry,
+    normals: { indices: new Uint32Array(4), normals: Float32Array.from([0, 0, 1]) },
+    uv0: { indices: new Uint32Array(4), coordinates: Float32Array.from([0.25, 0.5]) },
+    uvAnimation: {
+      targets: Int32Array.from([0]),
+      frames: Float32Array.from([0.25, 0.5, 0.75, 0.5, 0.25, 0.5]),
+      rate: 1,
+      interpolate: true,
+    },
+  },
+}
+
 export default (async (gl) => {
   const renderer = createRenderer(gl)
 
-  const draw = (parts: PlacedPart[]): Uint32Array => {
+  const draw = (parts: PlacedPart[], material = MATERIAL): Uint32Array => {
     gl.clearColor(0, 0, 0, 1)
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT)
     renderer.render(
@@ -103,9 +139,7 @@ export default (async (gl) => {
         aspect: 1,
         ambient: { x: 0, y: 0, z: 0 },
         lights: [{ color: { x: 1, y: 1, z: 1 }, direction: { x: 0, y: 0, z: -1 } }],
-        models: [
-          { parts, mesh: () => library, material: () => MATERIAL, texture: () => undefined },
-        ],
+        models: [{ parts, mesh: () => library, material: () => material, texture: () => HALVES }],
       }),
     )
 
@@ -132,11 +166,42 @@ export default (async (gl) => {
   const list = draw(place(own('list')))
   const strip = draw(place(own('strip')))
 
+  const side = (pixels: Uint32Array, x: number): string => {
+    const at = (gl.drawingBufferHeight >> 1) * gl.drawingBufferWidth + x * gl.drawingBufferWidth
+    const value = pixels[Math.floor(at)]!
+    const [red, green] = [value & 0xff, (value >> 8) & 0xff]
+
+    return red > 200 && green < 50 ? 'r' : green > 200 && red < 50 ? 'g' : `${red},${green}`
+  }
+
+  const pair = (...times: (number | undefined)[]): Side => {
+    const pixels = draw(
+      times.flatMap((propTime, index) =>
+        placeParts(
+          { type: 'rigid', hardpoints: [], part: MOVING },
+          Matrix4.translation({ x: index * 2 - 1, y: 0, z: 0 }),
+          propTime === undefined ? {} : { propTime },
+        ),
+      ),
+      {
+        name: 'm',
+        type: 'DcDt',
+        diffuse: { x: 1, y: 1, z: 1 },
+        diffuseTexture: { name: 'halves', flags: 0 },
+      },
+    )
+
+    return [side(pixels, 0.4), side(pixels, 0.6)]
+  }
+
+  const moving = [pair(1, undefined), pair(undefined, 1), pair(undefined, undefined)]
+
   return {
     error: gl.getError(),
     differing: differing(expected, list),
     drawn: expected.filter((value) => value !== background).length,
     colors: new Set(expected).size,
     stripDiffering: differing(expected, strip),
+    moving,
   }
 }) satisfies Fixture<TriMeshReport>

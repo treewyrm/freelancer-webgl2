@@ -28,3 +28,11 @@ test('a part`s own mesh draws the pixels the same mesh in a library does', () =>
   assert.equal(report.differing, 0)
   assert.equal(report.stripDiffering, 0)
 })
+
+test('each instance moves its own UVs, and one at rest keeps the stored', () => {
+  assert.deepEqual(report.moving, [
+    ['g', 'r'],
+    ['r', 'g'],
+    ['r', 'r'],
+  ])
+})

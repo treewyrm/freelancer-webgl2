@@ -235,20 +235,24 @@ glass's least alpha and the backdrop's own near and far planes.
 | Export           | Does                                                                        |
 | ---------------- | --------------------------------------------------------------------------- |
 | `placeParts`     | `(model: RigidModel, transform, options?) → PlacedPart[]`, depth first      |
-| `PlaceOptions`   | `camera` for the game's LOD pick, `lod` lists, `detail`, a pinned `level`, `visible`, `jointState` |
+| `PlaceOptions`   | `camera` for the game's LOD pick, `lod` lists, `detail`, a pinned `level`, `visible`, `jointState`, a prop's `propTime` |
 | `partTransforms` | Every part's world transform, `W_child = W_parent · L_child`                |
 | `attachJoint`    | The joint that hangs a child's hardpoint on a parent's, as equipment mounts |
 | `instanceExtent` | A model's bounding sphere as it loads                                       |
 | `buildTriMesh`   | A part's own mesh (`TriMesh`) as `{ mesh, reference }`, the same objects each time |
+| `triMeshUvs`     | Its animated UVs at a time, for a `PlacedPart`'s `uvs`; none while the stored ones stand |
 
 A `PlacedPart` is a mesh reference and its world matrix. It may also carry a generated `mesh`, a
 `materialId` override, a `skin`, an eye offset or a sphere's `extent`. A host that poses its own parts
 can build them directly.
 
 `placeParts` draws a part that holds its own mesh, a library `TriMesh`, with no help from the host. One
-that poses its own parts passes both halves of `buildTriMesh` as the part's `mesh` and `reference`. Its
-UV animation isn't played yet, so it stands at the UVs stored in the file. To show an edited mesh, pass a
-new `TriMesh`: the built one is kept by identity.
+that poses its own parts passes both halves of `buildTriMesh` as the part's `mesh` and `reference`. To
+show an edited mesh, pass a new `TriMesh`: the built one is kept by identity.
+
+Its UV animation plays only for a room's or a cutscene's prop, given its age in seconds as
+`PlaceOptions.propTime`. In space it stands at the UVs stored in the file, as in the game
+([MATERIALS.md](retail/MATERIALS.md#a-parts-own-uv-animation)).
 
 ### Level of detail
 

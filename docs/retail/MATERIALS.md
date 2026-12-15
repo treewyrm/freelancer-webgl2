@@ -472,6 +472,21 @@ third row). Librelancer's `(uv + offset) · scale` agrees only at scale 1.
 
 [`src/scene/uv-animation.ts`](../../src/scene/uv-animation.ts) samples it.
 
+### A part's own UV animation
+
+A `TriMesh` part can carry frames that replace its own UV0, apart from any material
+(`FTriMeshAnim::AdvanceUvAnimation`). **checked** `rendcomp!0x6c293a0`.
+
+- **It plays only in base rooms and cutscenes.** A mesh is ticked only by an engine update with flag 2
+  (**checked** `engbase!0x6621ea9`), and one caller in the game passes it: a room prop's
+  (**checked** `Freelancer!0x446ab0`). Everything in space updates with 0, so there it stands at the
+  UVs its file stores.
+- **The clock is the instance's**, from its creation, and wraps at `(frames - 1) / fps`: the last frame
+  is only blended toward.
+- **Without interpolation, frame 0 is never written** while a tick is shorter than a frame. A frame is
+  written only as it changes from the last tick's, and the wrap reads as no change. So the stored UVs
+  stand through the first, and later loops hold the last frame in its place.
+
 ## The fixed-function arithmetic
 
 Retail's colour math is D3D8's, and a shader that drops any of these draws a different picture.

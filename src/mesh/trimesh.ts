@@ -1,10 +1,10 @@
 /**
  * A part's own mesh, `Mesh` in its file, as one a library would hold: `FTriMeshArch` in
- * `src/RendComp/TriMesh.cpp`. Pure, no GL. Its UV animation isn't played: UV0 stands as stored, which
- * is what an instance starts from.
+ * `src/RendComp/TriMesh.cpp`. Pure, no GL. The vertices hold UV0 as stored, and `triMeshUvs` is what
+ * its UV animation makes of it.
  */
 import { getResourceId } from '@treewyrm/freelancer'
-import type { TriMesh } from '@treewyrm/freelancer/rigid'
+import type { TriMesh, UVAnimation } from '@treewyrm/freelancer/rigid'
 import type { BoundingBox, BoundingSphere } from '@treewyrm/freelancer/math'
 import {
   Primitive,
@@ -156,4 +156,66 @@ export const buildTriMesh = (source: TriMesh): BuiltTriMesh => {
   }
 
   return result
+}
+
+/**
+ * The UV pool `time` seconds after an instance was made: `AdvanceUvAnimation` (`0x6c293a0`). The clock
+ * wraps at `(frames - 1) / rate`, so the last frame is only blended toward. Nothing when one frame is
+ * all there is, on which retail divides by zero.
+ *
+ * Without `interpolate`, retail writes a frame only as it changes from the one `time - dt` was in. The
+ * wrap reads as no change, so frame 0 is never written: what was there stays, the stored UVs at first
+ * and the last frame played after. True while a tick is shorter than a frame, as a game's is.
+ */
+const poolAt = (
+  coordinates: Float32Array,
+  { targets, frames, rate, interpolate }: UVAnimation,
+  time: number,
+): Float32Array | undefined => {
+  const size = targets.length * 2
+  const last = size ? frames.length / size - 1 : 0
+  if (last < 1 || !(rate > 0) || !(time > 0)) return undefined
+
+  const position = (time * rate) % last
+  let frame = Math.min(Math.floor(position), last - 1)
+  const blend = interpolate ? position - frame : 0
+
+  if (!interpolate && frame === 0) {
+    if (time * rate < last || last === 1) return undefined
+    frame = last - 1
+  }
+
+  const pool = coordinates.slice()
+
+  targets.forEach((target, index) => {
+    if (target < 0) return
+
+    for (let axis = 0; axis < 2; axis++) {
+      const from = frames[frame * size + index * 2 + axis]!
+      const to = blend ? frames[(frame + 1) * size + index * 2 + axis]! : from
+
+      pool[target * 2 + axis] = from + (to - from) * blend
+    }
+  })
+
+  return pool
+}
+
+/**
+ * UV0 for each vertex of the built mesh, `time` seconds after its instance was made. None where the
+ * mesh has no UV animation or it has changed nothing yet, and the mesh's own UVs stand.
+ */
+export const triMeshUvs = ({ geometry }: TriMesh, time: number): Float32Array | undefined => {
+  const { uv0, uvAnimation } = geometry
+  const pool = uv0 && uvAnimation && poolAt(uv0.coordinates, uvAnimation, time)
+  if (!pool) return undefined
+
+  const uvs = new Float32Array(uv0.indices.length * 2)
+
+  uv0.indices.forEach((coordinate, corner) => {
+    uvs[corner * 2] = pool[coordinate * 2] ?? 0
+    uvs[corner * 2 + 1] = pool[coordinate * 2 + 1] ?? 0
+  })
+
+  return uvs
 }

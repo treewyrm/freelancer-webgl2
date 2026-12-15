@@ -11,7 +11,7 @@ import { instanceExtent } from '#/scene/extent.js'
 import { placeParts } from '#/scene/frame.js'
 import { levelEnds } from '#/scene/level.js'
 import { planReference, vertexLayout } from './plan.js'
-import { buildTriMesh } from './trimesh.js'
+import { buildTriMesh, triMeshUvs } from './trimesh.js'
 
 /** Two triangles over four points, the second group a strip, every attribute indexed its own way. */
 const mesh = (): TriMesh => ({
@@ -130,6 +130,59 @@ test('a part places with its mesh, pinned or by the camera, as one level', () =>
   assert.ok(instanceExtent(model).radius >= built.reference.boundingSphere.radius)
 })
 
+/** Coordinate 1 alone moves, through 0, 10, 20, 30 in U, one frame a second: a loop of 3. */
+const moving = (interpolate: boolean): TriMesh => {
+  const source = mesh()
+  const frames = [0, 10, 20, 30].flatMap((u) => [u, -u, 99, 99])
+
+  source.geometry.uvAnimation = {
+    targets: Int32Array.from([1, -1]),
+    frames: Float32Array.from(frames),
+    rate: 1,
+    interpolate,
+  }
+
+  return source
+}
+
+test('an interpolated UV animation blends, and wraps before its last frame', () => {
+  const source = moving(true)
+  const u = (time: number) => triMeshUvs(source, time)![0]
+
+  // Corner 0 reads coordinate 1, and corner 1 coordinate 0, which no target names.
+  assert.deepEqual([...triMeshUvs(source, 0.5)!].slice(0, 4), [5, -5, 0.25, 0.5])
+  assert.equal(u(2.5), 25)
+  assert.equal(u(3.5), 5)
+  assert.equal(triMeshUvs(source, 0), undefined)
+})
+
+test('a stepped one never writes frame 0: the stored UVs stand, then the last frame played', () => {
+  const source = moving(false)
+
+  assert.equal(triMeshUvs(source, 0.5), undefined)
+  assert.equal(triMeshUvs(source, 1.5)![0], 10)
+  assert.equal(triMeshUvs(source, 2.9)![0], 20)
+  assert.equal(triMeshUvs(source, 3.5)![0], 20)
+  assert.equal(triMeshUvs(source, 4.5)![0], 10)
+})
+
+test('one frame, which crashes retail, and no animation change nothing', () => {
+  const source = moving(true)
+  source.geometry.uvAnimation!.frames = source.geometry.uvAnimation!.frames.slice(0, 4)
+
+  assert.equal(triMeshUvs(source, 1), undefined)
+  assert.equal(triMeshUvs(mesh(), 1), undefined)
+})
+
+test('UVs move only for a prop given its time, as no other object is ticked', () => {
+  const model = rigid(moving(true))
+  const place = (options = {}) => placeParts(model, Matrix4.identity, options)[0]!
+
+  assert.ok(!('uvs' in place()))
+  assert.equal(place({ propTime: 1 }).uvs![0], 10)
+  assert.equal(place({ propTime: 1 }).mesh, place().mesh)
+})
+
 const data = process.env['FREELANCER_DATA'] ?? join(homedir(), 'Downloads/Freelancer/DATA')
 
 test('retail`s one builds and places', async (context) => {
@@ -146,4 +199,11 @@ test('retail`s one builds and places', async (context) => {
     [getResourceId('tlr_energy')],
   )
   assert.equal(placeParts(readRigidModel(root), Matrix4.identity).length, 1)
+
+  // 151 frames at 30: a loop of five seconds.
+  const source = readTriMesh(root)!
+  const [early, looped] = [triMeshUvs(source, 1)!, triMeshUvs(source, 6)!]
+
+  assert.equal(early.length, 114)
+  assert.ok(early.every((value, at) => Math.abs(value - looped[at]!) < 1e-4))
 })
