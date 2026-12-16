@@ -29,6 +29,10 @@ at whole pixels less a half, so a texel lands on a pixel (observed).
 
 - **The font** is a `[TrueType]` of `fonts.ini`. `fixed_height` times the surface's height is the **cell**
   height, ascent and descent, not the em. 0.0435 gives 33 pixels at 768, and 0.03 gives 23 (observed).
+- **GDI's size is the hinted one** (observed). It takes the largest em whose cell in the font's `VDMX` table
+  fits: 33 pixels gives Agency FB 28, 27 above the baseline and 6 below, and 23 gives 18. Characters then
+  advance by the hinted widths, in `hdmx`, a tenth under the outlines': summed, they are the six labels'
+  widths exactly. The table has no 28, and 27's are the ones that match.
 - **Then it's fitted to the width** (`0x416f50`, decomp): a pixel at a time, until *In the beginning the
   Earth was without form and void.* spans the share of the surface it does at 800 by 600, within 0.001. On
   4:3 that changes little. On a wider surface text grows with the width, as the interface's models do.
@@ -60,8 +64,10 @@ has any**. The markup is the format library's
 
 ## What this library does otherwise
 
-- **Glyphs are the browser's**: its hinting, antialiasing and faked bold, not GDI's, so pixels won't match
-  retail's. Advances are rounded to whole pixels, as GDI's are.
+- **Glyphs are the browser's**: its antialiasing and faked bold, and no hinting. Retail's strokes are
+  sharper, and its capitals a pixel shorter at the menu's size.
+- **Sizes and advances are GDI's only with `readFontHinting`**, which reads those tables from the font's
+  file. Each glyph is then drawn narrowed to its advance. Without it text runs about a tenth wide.
 - A string is one texture, whatever its size.
 - Numbers draw as labels do. The game's `NumberString` (`0x4137a0`) takes digits from one strip and skips a
   digit that crosses the surface's edge instead of cutting it.
@@ -69,7 +75,8 @@ has any**. The markup is the format library's
 
 ## Open
 
-- How GDI rounds coverage to five bits (truncated here), and how it rounds a cell height to an em.
+- How GDI rounds coverage to five bits (truncated here), and a cell height to an em for a font with no
+  `VDMX`, as Arial Unicode MS.
 - Whether a browser's ascent and descent are the `usWinAscent` and `usWinDescent` GDI sizes a cell by.
   `TextFont.metrics` overrides them.
 - `ScreenQuadDrawBigImageTile` (`0x404720`) is handed a panel's bottom edge as its first. As the decomp has

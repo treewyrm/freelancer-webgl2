@@ -11,7 +11,7 @@ import { clipEdges, type ScreenQuad } from '#/scene/flare.js'
 import type { ByteColour, ScreenQuadBatch } from '#/scene/frame.js'
 import { INTERFACE_CAMERA } from '#/scene/interface.js'
 import { FaceSizes, RETAIL_TEXT_LIMITS, type TextFace, type TextLimits } from './font.js'
-import { fontKey, textWidth, type TextFont, type TextRasterizer } from './rasterizer.js'
+import { cellHeight, fontKey, textWidth, type TextFont, type TextRasterizer } from './rasterizer.js'
 import {
   layoutRichText,
   paintRichText,
@@ -385,7 +385,7 @@ export class TextPainter {
       const width = textWidth(this.#rasterizer, font, line)
       if (!width) return []
 
-      const { height } = font
+      const height = cellHeight(this.#rasterizer, font)
       const x =
         align === 'center'
           ? f((box.width - width) * 0.5 + box.x)
@@ -404,11 +404,12 @@ export class TextPainter {
     let string = this.#strings.get(key)
 
     if (!string) {
-      const coverage = this.#rasterizer.rasterize(font, text, width, font.height)
+      const height = cellHeight(this.#rasterizer, font)
+      const coverage = this.#rasterizer.rasterize(font, text, width, height)
 
       string = {
         // White on black: coverage is the colour.
-        texture: textTexture(text, width, font.height, (at) => coverage[at]! * 0x010101),
+        texture: textTexture(text, width, height, (at) => coverage[at]! * 0x010101),
         used: this.#frame,
       }
       this.#strings.set(key, string)

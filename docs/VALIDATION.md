@@ -59,6 +59,11 @@ A material no spawnable archetype carries can still be captured: write a small U
 `@treewyrm/freelancer`, give it the material under test, and add a lab-only archetype beside the scene.
 It shows what the classes do with any data, not what retail's own assets look like.
 
+## The game's fonts
+
+`references/fonts/AgencyR.TTF` is the Agency FB the game installs, for `menu-text.gpu.test.ts`, which skips
+without it. The rig has it in `C:\Games`. Never in git: it isn't ours to share.
+
 ## The capture
 
 `tools/d3d8log` is a proxy `d3d8.dll`; its [README](../tools/d3d8log/README.md) has the format. Each

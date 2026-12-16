@@ -670,8 +670,10 @@ The interface's text, as screen quads for an `InterfaceScene`. See [retail/TEXT.
 host loads the fonts, reads `fonts.ini` and `rich_fonts.ini`, and looks strings up.
 
 ```ts
-await document.fonts.load('32px "Agency FB"')
-const text = new TextPainter(createCanvasRasterizer())
+document.fonts.add(await new FontFace('Agency FB', bytes).load())
+const agency = readFontHinting(new Uint8Array(bytes))
+const hinting = ({ family }) => (family.includes('Agency FB') ? agency : undefined)
+const text = new TextPainter(createCanvasRasterizer({ hinting }))
 const surface = { width: canvas.width, height: canvas.height }
 
 // Each frame:
@@ -684,7 +686,8 @@ renderer.render(collectInterfaceFrame({ aspect, models, labels, panels }), {}, {
 
 | Export                   | Does |
 | ------------------------ | ---- |
-| `createCanvasRasterizer` | A `TextRasterizer` on an `OffscreenCanvas`, in a page or a worker. Load fonts first: it keeps what it measures |
+| `createCanvasRasterizer` | A `TextRasterizer` on an `OffscreenCanvas`, in a page or a worker. Load fonts first: it keeps what it measures. `hinting` gives a font GDI's sizes and advances |
+| `readFontHinting`, `FontHinting` | `(ttf) → hinting`: the font file's `VDMX` and `hdmx`. Without it, text runs about a tenth wide |
 | `TextPainter`            | `labels(labels, surface)` once a frame, `panel(panel, surface)`, `font(face, surface)`. Keeps textures while they're in use |
 | `Label`                  | `text`, `face`, `position` (the box's upper left corner), `width`, `colour`; `align`, `multiline`, `shadow`, `trim` |
 | `TextFace`               | `family` (a CSS list), `fixedHeight`; `bold`, `italic`, `underline`, `metrics` |

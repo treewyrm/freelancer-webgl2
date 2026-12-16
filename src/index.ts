@@ -403,11 +403,13 @@ export {
 export { RETAIL_TEXT_LIMITS, textHeight, type TextFace, type TextLimits } from '#/text/font.js'
 export {
   createCanvasRasterizer,
+  type CanvasRasterizerOptions,
   type FaceMetrics,
   type TextFont,
   type TextMetrics,
   type TextRasterizer,
 } from '#/text/rasterizer.js'
+export { readFontHinting, type FontHinting } from '#/text/hinting.js'
 export {
   projectBox,
   TextPainter,

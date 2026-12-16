@@ -5,7 +5,7 @@
  */
 import { mergeStyle, type Alignment, type RDLNode, type StyleNode } from '@treewyrm/freelancer/rdl'
 import type { Viewport } from '#/scene/camera.js'
-import { textWidth, type TextFont, type TextRasterizer } from './rasterizer.js'
+import { cellHeight, textWidth, type TextFont, type TextRasterizer } from './rasterizer.js'
 
 /** A `font` line of `rich_fonts.ini`'s `[TrueType]`, at the index it names. */
 export interface RichFace extends Omit<TextFont, 'height' | 'bold' | 'italic' | 'underline'> {
@@ -108,7 +108,7 @@ export const layoutRichText = (
 
     return {
       width: textWidth(rasterizer, face, text),
-      height: face.height,
+      height: cellHeight(rasterizer, face),
       ascent: rasterizer.metrics(face).ascent,
       run: { text, style: word },
     }
@@ -296,16 +296,17 @@ export const paintRichText = (
     const face = font(run.style)
     const left = origin.x + run.x
     const top = origin.y + run.y
+    const faceHeight = cellHeight(rasterizer, face)
     const runWidth = textWidth(rasterizer, face, run.text)
 
-    if (top >= height || top + face.height + shadow.offset <= 0) continue
+    if (top >= height || top + faceHeight + shadow.offset <= 0) continue
 
-    const coverage = rasterizer.rasterize(face, run.text, runWidth, face.height)
+    const coverage = rasterizer.rasterize(face, run.text, runWidth, faceHeight)
     const lay = (colour: number, offset: number) => {
       const atX = left + offset
       const atY = top + offset
 
-      for (let y = Math.max(0, -atY); y < face.height && atY + y < height; y++)
+      for (let y = Math.max(0, -atY); y < faceHeight && atY + y < height; y++)
         for (let x = Math.max(0, -atX); x < runWidth && atX + x < width; x++) {
           const covered = coverage[y * runWidth + x]!
           if (!covered) continue
