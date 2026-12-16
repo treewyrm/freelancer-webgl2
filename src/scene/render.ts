@@ -593,11 +593,12 @@ export const createRenderer = (gl: WebGL2RenderingContext): Renderer => {
     runHooks(frame.draws.length, (name) => name === 'end')
     effects?.prune()
 
-    if (frame.atEnd?.length) {
+    if (frame.fade || frame.atEnd?.length) {
       applyState()
       previousAmbient = false
       ownLights = false
-      frame.atEnd.forEach(drawOne)
+      if (frame.fade) drawOne(frame.fade)
+      frame.atEnd?.forEach(drawOne)
       gl.depthRange(0, 1)
     }
 

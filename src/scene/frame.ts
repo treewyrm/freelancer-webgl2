@@ -372,6 +372,11 @@ export interface Frame {
    */
   afterEffects?: Draw[]
   /**
+   * The screen's fade (`withFade`), after the `end` hook and before `atEnd`: the game draws it past
+   * its HUD, and only then ends the scene (`0x54b150`, `0x54b159`).
+   */
+  fade?: Draw
+  /**
    * After the `end` hook: what the cockpit's mesh queued with the effects option off, which the
    * game's batcher draws only as the scene ends, past the HUD and every sun's flare (`EndSceneHalf`).
    */

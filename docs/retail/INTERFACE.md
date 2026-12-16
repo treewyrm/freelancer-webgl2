@@ -125,6 +125,27 @@ order: the frame, the tab, then `[BaseFrame]`'s children in file order (decomp).
 `collectInterfaceFrame` draws in the order it is given, and `render`'s `over` keeps what the target
 holds and clears depth alone.
 
+## The fade
+
+`FadeToBlack.cpp`, all checked (`0x411f90`–`0x4125c2`): a level from 0 to 1, heading for a target at a
+speed. [`Fade`](../../src/scene/fade.ts) holds it and `withFade` draws it.
+
+- **It boots at 1, heading for 0**, so the first second of the game uncovers the screen.
+- A step is at most 0.1 s, and **the first step after a fade starts is 0**, so a load doesn't eat it.
+- Covered means 0.999 or more. Then the sheet draws unblended; under it, `SRCALPHA`, `INVSRCALPHA` with
+  the level's byte, truncated, as alpha.
+- The sheet covers the camera's viewport and half a pixel past each edge, with no culling, no depth test
+  and no depth writes.
+- **It isn't always black**: `CameraParticles` goes through white, 0.4 s out and 0.4 s in (`0x4f8f8c`
+  checked, the way in decomp). Every other caller resets the colour to black and the duration to 1 s.
+
+It draws after `Win3DDrawAll` and before the scene's end, in the base frame (`0x558ce9`), the menu's
+(`0x574301`) and space's (`0x54b150`), and not while the game is paused. Space also skips it on a frame
+of no time.
+
+**Unsettled**: it never turns texturing off, so it takes what the interface left. `Win3DBeginDraw` turns
+it off, but a control drawn since may have turned it on (decomp). `withFade` draws it untextured. No capture has one.
+
 ## Motion
 
 - **Spin**: a tab spins (property `0x36`), a room button does not. While hovered its angle runs on at

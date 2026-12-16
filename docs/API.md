@@ -152,7 +152,8 @@ edited; the next frame uploads it afresh. `dispose()` frees everything.
 ### Hooks
 
 A hook is where the host draws its own visuals, such as guides, gizmos, outlines and selection.
-`begin` runs after the clear, `opaque` before the first blended draw, and `end` after everything.
+`begin` runs after the clear, `opaque` before the first blended draw, and `end` after everything but
+the fade and `atEnd`.
 Hooks sit between draws and never reorder them.
 
 A hook gets the depth buffer as the game path left it and a `viewProjection` that includes D3D's
@@ -183,6 +184,7 @@ was collected from, the host's own object, so a host finds its models' draws by 
 | `view`, `projection`          | The camera's matrices                                         |
 | `ambient`, `lights`, `background` | Frame-wide lighting and the clear colour                 |
 | `tractors`, `beams`, `screenQuads`, `afterEffects`, `atEnd`, `clearDepth` | Space only: the later passes, in order |
+| `fade`                        | The screen's fade, from `withFade`: after the `end` hook, before `atEnd` |
 | `effectFog`, `effectDepthFunc` | Fog and depth test over every effect                        |
 | `unsupported`                 | What didn't draw as authored: a mesh, texture or material not found |
 | `unregistered`                | Materials of a type no DLL registers: retail draws nothing either |
@@ -659,6 +661,23 @@ the host's to give: every retail interface model takes them from `INTERFACE/inte
 | `BUTTON_SELECTED`, `BUTTON_INACTIVE` | A selected button's yellow, an inactive one's grey |
 | `InterfacePulse`       | The hover pulse: `reset()` on entering a button, `advance(seconds)` each frame, `colour` |
 | `spinAngle`, `SPIN_SPEED` | `(angle, hovered, seconds) → angle`: a tab's spin, forward while hovered, home otherwise |
+
+## The screen's fade
+
+The game fades the screen over every room entry, launch and jump. `Fade` is its state, one for the
+whole client; `withFade(frame, fade)` lays it over a frame, past whatever the `end` hook drew. Put it on
+the frame rendered last, which is the interface's where there is one. See
+[retail/INTERFACE.md](retail/INTERFACE.md#the-fade).
+
+| Export               | Does |
+| -------------------- | ---- |
+| `Fade`               | `out(tint?)` covers the screen, `in(covered?, tint?)` uncovers it, `cut(level)` jumps, `aim(target, speed?)` redirects; `step(seconds)` each frame; `level`, `opaque`, `duration`, `colour`. A new one is covered and fading in, as the game boots |
+| `FadeTint`           | `{ colour, seconds }`, for a fade other than a second to black |
+| `withFade`           | `(frame, fade) → frame`: the same frame at a level of 0 |
+| `RETAIL_FADE_LIMITS`, `FadeLimits` | Its constants, for `new Fade(limits)` |
+
+A fade fills the viewport it is rendered in. To leave a letterbox's bars alone, render it in the picture's
+`viewport`. `thorn.Letterbox.aim` takes `fade.opaque` as its `faded`: hidden, the bars jump.
 
 ## Cutscenes: `thorn`
 

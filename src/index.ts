@@ -135,6 +135,7 @@ export {
 } from '#/scene/navmap.js'
 export type { ImmediateBatch } from '#/scene/immediate.js'
 export { fogOverlayDraw } from '#/scene/overlay.js'
+export { Fade, RETAIL_FADE_LIMITS, withFade, type FadeLimits, type FadeTint } from '#/scene/fade.js'
 export {
   collectRoomFrame,
   lightRoomObject,
