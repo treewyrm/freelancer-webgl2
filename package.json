@@ -57,7 +57,7 @@
     "access": "public"
   },
   "dependencies": {
-    "@treewyrm/freelancer": "^2.5.0"
+    "@treewyrm/freelancer": "^2.6.0"
   },
   "devDependencies": {
     "@types/node": "^26.6.6",
