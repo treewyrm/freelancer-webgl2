@@ -52,6 +52,12 @@ The D3D state table in the source tells us what a family computes; it is not wha
 Previews, rooms and space share draws and materials but differ in order, lights and fog, so each is
 its own `collect`. Previews have no game frame to match: there the host chooses lights and background.
 
+## Text
+
+Text is rasterised by a 2D canvas, as GDI does it for the game, then drawn as screen quads: entries in
+`Frame.quadLayers`, each in front of a draw. A canvas laid over the picture would blend edges the game
+doesn't and cover the fade. Layout asks only for a `TextRasterizer`, so it runs in Node.
+
 ## Skinning and effects
 
 Skinned meshes are ordinary draws with a bone table, root-relative and sized from the model. An

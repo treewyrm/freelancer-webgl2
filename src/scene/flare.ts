@@ -145,7 +145,7 @@ export interface ScreenQuad {
   v0: number
   u1: number
   v1: number
-  /** `0xAARRGGBB`, alpha always 255. */
+  /** `0xAARRGGBB`, a flare's alpha always 255. */
   color: number
 }
 
@@ -158,7 +158,7 @@ const WHOLE: FrameRect = [0, 0, 1, 1]
  * `ScreenQuadClip1D` (`0x404670`): an edge pair clipped to [lo, hi], its attribute pair following
  * over `span`. Nothing when it's wholly outside.
  */
-const clip = (
+export const clipEdges = (
   edges: [number, number],
   attributes: [number, number],
   lo: number,
@@ -205,8 +205,8 @@ const flareQuad = (
   const us: [number, number] = [frame[0], frame[2]]
   const vs: [number, number] = [frame[1], frame[3]]
 
-  if (!clip(xs, us, rect[0], rect[2], radiusX + radiusX)) return undefined
-  if (!clip(ys, vs, rect[1], rect[3], radiusY + radiusY)) return undefined
+  if (!clipEdges(xs, us, rect[0], rect[2], radiusX + radiusX)) return undefined
+  if (!clipEdges(ys, vs, rect[1], rect[3], radiusY + radiusY)) return undefined
   return {
     x0: xs[0],
     y0: ys[0],

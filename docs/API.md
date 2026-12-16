@@ -646,6 +646,8 @@ and tabs, over another frame: render it with `{ over: true }` after that one. Se
 | ---------------------- | -- |
 | `aspect`               | The surface's: the interface spans it whole, whatever a room letterboxes |
 | `models`               | In draw order, the only order there is. Each placed in interface space, its tint in `instance` |
+| `labels`               | Text over every model: `TextPainter.labels` |
+| `panels`               | `{ before, batches }`, each in front of that index of `models`: `TextPainter.panel`'s batches |
 | `time`, `limits`       | As in `Scene` |
 
 Every draw is unculled and tests no depth, under white ambient and no lights. A model's meshes are
@@ -661,6 +663,41 @@ the host's to give: every retail interface model takes them from `INTERFACE/inte
 | `BUTTON_SELECTED`, `BUTTON_INACTIVE` | A selected button's yellow, an inactive one's grey |
 | `InterfacePulse`       | The hover pulse: `reset()` on entering a button, `advance(seconds)` each frame, `colour` |
 | `spinAngle`, `SPIN_SPEED` | `(angle, hovered, seconds) → angle`: a tab's spin, forward while hovered, home otherwise |
+
+## Text
+
+The interface's text, as screen quads for an `InterfaceScene`. See [retail/TEXT.md](retail/TEXT.md). The
+host loads the fonts, reads `fonts.ini` and `rich_fonts.ini`, and looks strings up.
+
+```ts
+await document.fonts.load('32px "Agency FB"')
+const text = new TextPainter(createCanvasRasterizer())
+const surface = { width: canvas.width, height: canvas.height }
+
+// Each frame:
+const labels = text.labels([{ text: 'NEW GAME', face, position, width, align: 'center', colour }], surface)
+const card = text.panel({ nodes, faces, position, width, height }, surface) // nodes: readRDL(infocard)
+const panels = card ? [{ before: models.length, batches: card.batches }] : []
+
+renderer.render(collectInterfaceFrame({ aspect, models, labels, panels }), {}, { over: true })
+```
+
+| Export                   | Does |
+| ------------------------ | ---- |
+| `createCanvasRasterizer` | A `TextRasterizer` on an `OffscreenCanvas`, in a page or a worker. Load fonts first: it keeps what it measures |
+| `TextPainter`            | `labels(labels, surface)` once a frame, `panel(panel, surface)`, `font(face, surface)`. Keeps textures while they're in use |
+| `Label`                  | `text`, `face`, `position` (the box's upper left corner), `width`, `colour`; `align`, `multiline`, `shadow`, `trim` |
+| `TextFace`               | `family` (a CSS list), `fixedHeight`; `bold`, `italic`, `underline`, `metrics` |
+| `Panel`                  | `nodes` from `@treewyrm/freelancer/rdl`, `faces`, `position`, `width`, `height`; `style`, `align`, `scroll`, `alpha`, `wrap`, `singleLine`, `styles` |
+| `PaintedPanel`           | `batches`, the text's `height` and the panel's `box`, in pixels: what a scrollbar needs |
+| `RichFace`               | A `rich_fonts.ini` `font` line: `family`, `size`; `metrics` |
+| `layoutRichText`         | `(rasterizer, nodes, options) → RichLayout`: the `runs`, their `height`, whether any `broken` |
+| `projectBox`, `ScreenBox` | A box in interface space, in the surface's pixels |
+| `textHeight`             | A face's cell height on a surface |
+| `TextRasterizer`, `TextFont`, `TextMetrics`, `FaceMetrics` | What layout asks of a rasteriser, for a host bringing its own |
+| `RETAIL_TEXT_LIMITS`, `RETAIL_RICH_TEXT_LIMITS` | The game's constants, for `new TextPainter(rasterizer, limits, richLimits)` |
+
+`Frame.quadLayers` (`QuadLayer`) is where both end up, for a host building a frame of its own.
 
 ## The screen's fade
 

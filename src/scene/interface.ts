@@ -14,7 +14,9 @@ import {
   type Draw,
   type Frame,
   type FrameLimits,
+  type QuadLayer,
   type SceneModel,
+  type ScreenQuadBatch,
 } from './frame.js'
 
 const f = Math.fround
@@ -42,6 +44,13 @@ export interface InterfaceScene {
    * same model again, after it, through a `wire` override (`0x434630`, `0x434670`).
    */
   models: SceneModel[]
+  /**
+   * Text, from `TextPainter.labels`: over every model wherever its control stands in the order, as the
+   * game queues it and flushes it once (`0x417f10`).
+   */
+  labels?: ScreenQuadBatch[]
+  /** Quads drawn where their control stands: `before` is the index in `models` each goes in front of. */
+  panels?: readonly QuadLayer[]
   /** Seconds, for material UV animation. 0 when absent. */
   time?: number
   limits?: Partial<FrameLimits>
@@ -57,6 +66,8 @@ const WHITE = { x: 1, y: 1, z: 1 }
 export const collectInterfaceFrame = ({
   aspect,
   models,
+  labels = [],
+  panels = [],
   time = 0,
   limits,
 }: InterfaceScene): Frame => {
@@ -66,7 +77,14 @@ export const collectInterfaceFrame = ({
   const unregistered = new Set<string>()
   const view = viewMatrix(INTERFACE_CAMERA)
 
-  for (const model of models)
+  const quadLayers: QuadLayer[] = []
+  const layPanels = (at: number) => {
+    for (const { before, batches } of panels)
+      if (before === at) quadLayers.push({ before: collected.length, batches })
+  }
+
+  models.forEach((model, at) => {
+    layPanels(at)
     collectModel(
       model,
       INTERFACE_CAMERA,
@@ -79,6 +97,9 @@ export const collectInterfaceFrame = ({
       unregistered,
       resolved,
     )
+  })
+  layPanels(models.length)
+  if (labels.length) quadLayers.push({ before: collected.length, batches: labels })
 
   // `ZENABLE 0` and `CULLMODE NONE` hold for every draw (`Win3DBeginDraw`, `0x59e500`).
   const draws = collected.map((draw): Draw => ({
@@ -96,6 +117,7 @@ export const collectInterfaceFrame = ({
     ambient: WHITE,
     lights: [],
     draws,
+    ...(quadLayers.length && { quadLayers }),
     effects: [],
     unsupported: [...unsupported],
     unregistered: [...unregistered],

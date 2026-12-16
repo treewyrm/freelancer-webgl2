@@ -40,6 +40,10 @@ import type { Draw, Frame, HookName, SceneEffect } from './frame.js'
 
 const WHOLE_DEPTH: readonly [number, number] = [0, 1]
 const EFFECT_SAMPLER: SamplerState = { ...DEFAULT_SAMPLER, wrapU: 'clamp', wrapV: 'clamp' }
+/** Point sampled, clamped: draws 77 to 82 of `run1-stock-menu`'s frame 5707. */
+const LAYER_SAMPLER: SamplerState = { ...EFFECT_SAMPLER, magnify: 'nearest', minify: 'nearest' }
+/** Renders a quad layer's texture outlives its last use by: a label's goes once its text changes. */
+const LAYER_TEXTURE_RENDERS = 120
 
 export interface HookContext {
   gl: WebGL2RenderingContext
@@ -120,6 +124,9 @@ export const createRenderer = (gl: WebGL2RenderingContext): Renderer => {
   let meshes = new Map<VMeshData, MeshResources>()
   let textures = new Map<Texture | CubeTexture, WebGLTexture>()
   let samplers = new Map<string, WebGLSampler>()
+  /** The render each quad layer's texture last drew in. */
+  let layerTextures = new Map<Texture, number>()
+  let renders = 0
   let disposed = false
 
   const forget = () => {
@@ -130,6 +137,7 @@ export const createRenderer = (gl: WebGL2RenderingContext): Renderer => {
     meshes = new Map()
     textures = new Map()
     samplers = new Map()
+    layerTextures = new Map()
   }
 
   // Without this default a lost context never comes back.
@@ -524,14 +532,41 @@ export const createRenderer = (gl: WebGL2RenderingContext): Renderer => {
       drawElements(draw)
     }
 
+    const runLayers = (before: number) => {
+      for (const layer of frame.quadLayers ?? []) {
+        if (layer.before !== before || !layer.batches.length) continue
+        quads ??= createScreenQuadRenderer(gl)
+        quads.draw(
+          layer.batches,
+          { width, height },
+          ({ texture }) => {
+            layerTextures.set(texture, renders)
+            gl.activeTexture(gl.TEXTURE0 + DIFFUSE_UNIT)
+            gl.bindTexture(gl.TEXTURE_2D, textureOf(texture))
+            gl.bindSampler(DIFFUSE_UNIT, samplerOf(LAYER_SAMPLER))
+          },
+          undefined,
+          'interface',
+        )
+        applyState()
+        // `applyState` has put the frame's ambient and lights back.
+        previousAmbient = false
+        ownLights = false
+      }
+    }
+
     frame.draws.forEach((draw, at) => {
       runHooks(at)
+      runLayers(at)
       drawOne(draw)
     })
     // Nothing after the draws takes a bias.
     gl.disable(gl.POLYGON_OFFSET_FILL)
 
     runHooks(frame.draws.length, (name) => name !== 'end')
+    // The last draw may have left its depth range, which nothing else here would reset.
+    gl.depthRange(0, 1)
+    runLayers(frame.draws.length)
 
     if (frame.effects.length) {
       effects ??= createEffectRenderer(gl)
@@ -610,6 +645,12 @@ export const createRenderer = (gl: WebGL2RenderingContext): Renderer => {
       meshes.delete(mesh)
     }
 
+    for (const [texture, last] of layerTextures) {
+      if (renders - last < LAYER_TEXTURE_RENDERS) continue
+      invalidate(texture)
+    }
+    renders++
+
     return true
   }
 
@@ -624,6 +665,7 @@ export const createRenderer = (gl: WebGL2RenderingContext): Renderer => {
     const texture = textures.get(asset)
     if (texture) gl.deleteTexture(texture)
     textures.delete(asset)
+    if (asset.type === 'image') layerTextures.delete(asset)
   }
 
   const dispose = () => {

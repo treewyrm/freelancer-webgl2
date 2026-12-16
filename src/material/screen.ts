@@ -100,6 +100,9 @@ const indicesFor = (count: number): Uint16Array => {
   return indices
 }
 
+/** `flares` add, tested `LEQUAL`; `interface` blends by alpha and tests no depth. Neither writes it. */
+export type ScreenQuadPass = 'flares' | 'interface'
+
 export interface ScreenQuadRenderer {
   /** Draws each batch with its texture bound by `bindTexture` to `DIFFUSE_UNIT`, under `fog`. */
   draw: (
@@ -107,6 +110,7 @@ export interface ScreenQuadRenderer {
     viewport: { width: number; height: number },
     bindTexture: (batch: ScreenQuadBatch) => void,
     fog?: Fog,
+    pass?: ScreenQuadPass,
   ) => void
   dispose: () => void
 }
@@ -128,19 +132,28 @@ export const createScreenQuadRenderer = (gl: WebGL2RenderingContext): ScreenQuad
   gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, indices)
   gl.bindVertexArray(null)
 
-  const draw: ScreenQuadRenderer['draw'] = (batches, { width, height }, bindTexture, fog) => {
+  const draw: ScreenQuadRenderer['draw'] = (
+    batches,
+    { width, height },
+    bindTexture,
+    fog,
+    pass = 'flares',
+  ) => {
     gl.useProgram(program.handle)
     gl.uniform2f(program.uniforms.u_viewport, width, height)
     gl.uniform1i(program.uniforms.u_texture, DIFFUSE_UNIT)
     setFog(gl, program.uniforms, fog)
     // `SpaceEffectsDrawFrame` around the flush: LEQUAL, no depth writes; `ScreenQuadFlush` turns
-    // culling off, and a batch blends ONE, ONE.
-    gl.enable(gl.DEPTH_TEST)
+    // culling off, and a batch blends ONE, ONE. The interface's has `ZENABLE` 0 and blend 2,
+    // SRCALPHA, INVSRCALPHA (`run1-stock-menu`, frame 5707, draws 77 to 82).
+    if (pass === 'flares') gl.enable(gl.DEPTH_TEST)
+    else gl.disable(gl.DEPTH_TEST)
     gl.depthFunc(gl.LEQUAL)
     gl.depthMask(false)
     gl.disable(gl.CULL_FACE)
     gl.enable(gl.BLEND)
-    gl.blendFuncSeparate(gl.ONE, gl.ONE, gl.ZERO, gl.ONE)
+    if (pass === 'flares') gl.blendFuncSeparate(gl.ONE, gl.ONE, gl.ZERO, gl.ONE)
+    else gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ZERO, gl.ONE)
     gl.bindVertexArray(array)
 
     for (const batch of batches) {

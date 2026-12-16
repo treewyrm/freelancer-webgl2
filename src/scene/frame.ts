@@ -337,6 +337,16 @@ export interface ScreenQuadBatch {
   quads: ScreenQuad[]
 }
 
+/**
+ * Screen quads over the picture, as the interface's text draws: blended by alpha, sampled by the
+ * nearest texel, with no depth test or writes (`ScreenQuadFlush` in `0x417f10`).
+ */
+export interface QuadLayer {
+  /** Index of the draw it goes in front of, so the length of `draws` is after the last. */
+  before: number
+  batches: ScreenQuadBatch[]
+}
+
 export interface Frame {
   background: Vector3
   hooks: FrameHook[]
@@ -345,6 +355,8 @@ export interface Frame {
   ambient: Vector3
   lights: SceneLight[]
   draws: Draw[]
+  /** Text and other flat quads among `draws`, in order of `before`, each under that draw's hooks. */
+  quadLayers?: QuadLayer[]
   /** Each appearance of each effect, after `draws`, in the game's tree order. */
   effects: EffectDraw[]
   /** Over every effect, as `SpaceObjDrawPass` sets it in a nebula. */

@@ -13,7 +13,7 @@ whose webviews draw with it.
 | [docs/VALIDATION.md](docs/VALIDATION.md) | Checking against retail: reference scenes, captures, comparison |
 | [docs/COVERAGE.md](docs/COVERAGE.md) | Each material's status, by evidence |
 | [docs/DECOMP-ERRORS.md](docs/DECOMP-ERRORS.md) | Where the decomp disagrees with the retail binary |
-| [docs/retail/](docs/retail/README.md) | How retail renders, where it isn't obvious: materials, characters, animation, Alchemy, THN; each claim checked or marked |
+| [docs/retail/](docs/retail/README.md) | How retail renders, where it isn't obvious: materials, characters, animation, Alchemy, THN, text; each claim checked or marked |
 
 ## Commands
 
@@ -105,6 +105,7 @@ Flat, one directory per subsystem, added when there is code for it. A subsystem 
 | `deformable/`   | Skinned meshes and bone tables        | `src/Deformable2/`                    |
 | `alchemy/`      | Particle effects: run, draws, programs | `src/alchemy/`                       |
 | `thorn/`        | THN playback: clock, placement, paths | `src/Thorn/`, `gf_thorn_*`, `gf_script_object.cpp` |
+| `text/`         | Labels and rich text: rasteriser, layout, quads | `font_*.cpp`, `rich_text_win.cpp`, `common_renderdisplaylist.cpp` |
 | `harness.ts`    | GPU test runner, never shipped        |                                       |
 | `capture/`      | Capture reader and texture names, never shipped |                             |
 | `reference/`    | Reference scenes and their install, never shipped |                           |

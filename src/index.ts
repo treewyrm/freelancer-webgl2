@@ -25,6 +25,7 @@ export {
   type ModelOverride,
   type PlacedPart,
   type PlaceOptions,
+  type QuadLayer,
   type Scene,
   type ScreenQuadBatch,
   type SceneEffect,
@@ -399,6 +400,31 @@ export {
   type ReferencePlan,
   type VertexLayout,
 } from '#/mesh/plan.js'
+export { RETAIL_TEXT_LIMITS, textHeight, type TextFace, type TextLimits } from '#/text/font.js'
+export {
+  createCanvasRasterizer,
+  type FaceMetrics,
+  type TextFont,
+  type TextMetrics,
+  type TextRasterizer,
+} from '#/text/rasterizer.js'
+export {
+  projectBox,
+  TextPainter,
+  type Label,
+  type PaintedPanel,
+  type Panel,
+  type ScreenBox,
+} from '#/text/label.js'
+export {
+  layoutRichText,
+  RETAIL_RICH_TEXT_LIMITS,
+  type RichFace,
+  type RichLayout,
+  type RichLayoutOptions,
+  type RichRun,
+  type RichTextLimits,
+} from '#/text/rich.js'
 /** THN playback: thorn's clock, schedule, placement, curves, paths and spatial animation. */
 export * as thorn from '#/thorn/index.js'
 export {

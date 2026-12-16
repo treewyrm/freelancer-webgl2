@@ -122,6 +122,8 @@ submission is the picture's**. Controls draw in their parent's list, appended as
 children before itself; `z_order` above 0 would sort by layer then z, and the nav bar has none. Its
 order: the frame, the tab, then `[BaseFrame]`'s children in file order (decomp).
 
+Text draws among these: [TEXT.md](TEXT.md).
+
 `collectInterfaceFrame` draws in the order it is given, and `render`'s `over` keeps what the target
 holds and clears depth alone.
 
