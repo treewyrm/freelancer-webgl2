@@ -97,6 +97,12 @@ export {
   BUTTON_INACTIVE,
   BUTTON_SELECTED,
   collectInterfaceFrame,
+  HUD_BLUE,
+  HUD_CHROME,
+  HUD_GREEN,
+  HUD_RED,
+  HUD_VIOLET,
+  HUD_WHITE,
   INTERFACE_AMBER,
   INTERFACE_CAMERA,
   INTERFACE_CYAN,
@@ -109,6 +115,70 @@ export {
   type InterfaceColour,
   type InterfaceScene,
 } from '#/scene/interface.js'
+export { collectHudFrame, type HudScene, type HudTooltip, type HudWindows } from '#/hud/frame.js'
+export { pointLabel, numberText, type HudFaces, type HudPiece } from '#/hud/piece.js'
+export {
+  contactDistance,
+  contactOnScreen,
+  edgePoint,
+  hudRect,
+  interfacePoint,
+  RETAIL_CONTACT_LIMITS,
+  type ContactLimits,
+  type HudRect,
+  type HudView,
+  type ScreenContact,
+} from '#/hud/screen.js'
+export {
+  attitudeColour,
+  bracketLines,
+  contactColour,
+  contactLines,
+  diamondLines,
+  isHostile,
+  leadLines,
+  type HudContact,
+} from '#/hud/contacts.js'
+export {
+  rangeText,
+  RETAIL_RETICLE_LIMITS,
+  TargetPulse,
+  targetReticle,
+  type HudTarget,
+  type ReticleLimits,
+  type ReticleOptions,
+  type ReticleRects,
+  type ReticleTile,
+} from '#/hud/reticle.js'
+export {
+  contactArrows,
+  RETAIL_ARROW_LIMITS,
+  targetArrow,
+  waypointArrow,
+  type ArrowLimits,
+  type ArrowRects,
+  type ArrowTile,
+} from '#/hud/arrows.js'
+export {
+  cruiseText,
+  gaugeBatches,
+  RETAIL_GAUGE_LIMITS,
+  speedText,
+  thrustText,
+  type GaugeLimits,
+  type HudGauges,
+} from '#/hud/gauges.js'
+export { RETAIL_STEER_LIMITS, steerModels, type SteerLimits } from '#/hud/steer.js'
+export {
+  DamageArrows,
+  RETAIL_DAMAGE_LIMITS,
+  type DamagedShip,
+  type DamageLimits,
+} from '#/hud/damage.js'
+export { montageCell, type HudIcon, type MontageTile } from '#/hud/montage.js'
+export { type HudLine, type Pixel } from '#/hud/lines.js'
+export { type HudCursor } from '#/hud/cursor.js'
+export { OBJECT_TOOLTIP_FILL, OBJECT_TOOLTIP_TEXT, TOOLTIP_FILL } from '#/hud/tooltip.js'
 export {
   collectNavmapLayer,
   navmapFill,

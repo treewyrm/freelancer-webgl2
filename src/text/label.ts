@@ -290,7 +290,10 @@ export class TextPainter {
     return this.#sizes.font(face, surface)
   }
 
-  /** Every label of a frame, in order. Call it once a frame: what it leaves out is let go in time. */
+  /**
+   * Every label of a frame, in order. Call it once a frame, or twice as `collectHudFrame` does: what it
+   * leaves out is let go in time.
+   */
   labels(labels: readonly Label[], surface: Viewport): ScreenQuadBatch[] {
     const batches = labels.flatMap((label) => this.#label(label, surface))
 

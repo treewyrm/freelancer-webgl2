@@ -18,6 +18,7 @@ the design is shaped this way.
 - [Effects](#effects): Alchemy
 - [Space frames](#space-frames): a whole system
 - [Room frames](#room-frames): bases
+- [The flight HUD](#the-flight-hud): what space flight draws over the view
 - [Cutscenes](#cutscenes-thorn): the `thorn` namespace
 - [Recipes](#recipes)
 - [Gaps](#gaps)
@@ -28,7 +29,7 @@ the design is shaped this way.
 host: bytes, camera, time, seed, canvas
         │  read with @treewyrm/freelancer
         ▼
-scene        plain data the host builds: Scene, SpaceScene, RoomScene or InterfaceScene
+scene        plain data the host builds: Scene, SpaceScene, RoomScene, InterfaceScene or HudScene
         │  collectFrame, collectSpaceFrame, collectRoomFrame, collectInterfaceFrame: no GL
         ▼
 frame        Frame: an ordered list of draws, effects and hook points
@@ -52,6 +53,7 @@ comparable with a capture from retail. The **renderer** draws a frame and owns e
 | `src/mesh/`        | Vertex layouts, index plans, sphere patches, parts' own meshes | Partly |
 | `src/material/`    | `[MaterialMap]`, one GLSL program per material family         | Partly |
 | `src/scene/`       | Camera, frames, lights, space, rooms, everything in a system  | Yes    |
+| `src/hud/`         | The flight HUD's elements and its frame                       | Yes    |
 | `src/deformable/`  | Skinned meshes, bone tables, switch tables, animation mixer   | Yes    |
 | `src/alchemy/`     | Effect trees, the particle simulation, effect draws           | Yes    |
 | `src/thorn/`       | THN playback: clock, events, paths, lights, fog, sequences    | `thorn` |
@@ -688,7 +690,7 @@ renderer.render(collectInterfaceFrame({ aspect, models, labels, panels }), {}, {
 | ------------------------ | ---- |
 | `createCanvasRasterizer` | A `TextRasterizer` on an `OffscreenCanvas`, in a page or a worker. Load fonts first: it keeps what it measures. `hinting` gives a font GDI's sizes and advances |
 | `readFontHinting`, `FontHinting` | `(ttf) → hinting`: the font file's `VDMX` and `hdmx`. Without it, text runs about a tenth wide |
-| `TextPainter`            | `labels(labels, surface)` once a frame, `panel(panel, surface)`, `font(face, surface)`. Keeps textures while they're in use |
+| `TextPainter`            | `labels(labels, surface)` each frame, `panel(panel, surface)`, `font(face, surface)`. Keeps textures while they're in use |
 | `Label`                  | `text`, `face`, `position` (the box's upper left corner), `width`, `colour`; `align`, `multiline`, `shadow`, `trim` |
 | `TextFace`               | `family` (a CSS list), `fixedHeight`; `bold`, `italic`, `underline`, `metrics` |
 | `Panel`                  | `nodes` from `@treewyrm/freelancer/rdl`, `faces`, `position`, `width`, `height`; `style`, `align`, `scroll`, `alpha`, `wrap`, `singleLine`, `styles` |
@@ -701,6 +703,74 @@ renderer.render(collectInterfaceFrame({ aspect, models, labels, panels }), {}, {
 | `RETAIL_TEXT_LIMITS`, `RETAIL_RICH_TEXT_LIMITS` | The game's constants, for `new TextPainter(rasterizer, limits, richLimits)` |
 
 `Frame.quadLayers` (`QuadLayer`) is where both end up, for a host building a frame of its own.
+
+## The flight HUD
+
+`collectHudFrame(scene: HudScene) → Frame` draws what the game does over a flight: render it with
+`{ over: true }` after the space frame. Its elements are functions of plain state; the scene puts them in the
+game's order. See [retail/HUD.md](retail/HUD.md).
+
+The host decides which contacts there are, their attitudes, where to lead them, what's picked, every
+string, and where windows stand. It reads `hud.ini`, `mouse.ini` and `buttonmontage.ini`.
+
+```ts
+const view = { camera, surface, player } // the flight's camera, the surface in pixels, the ship's place
+const tile = (name) => tiles.get(name) // { texture, ...montageCell(index, size, page) }
+
+pulse.advance(dt) // TargetPulse: reset() on a new target, or while its arrow shows
+damage.advance(dt) // DamageArrows: hit(from, ship) as shots land
+
+const reticle = targetReticle(target, view, { tile, rects, faces, pulse })
+const frame = collectHudFrame({
+  surface,
+  text, // a TextPainter
+  flight: [
+    { lines: contactLines(contacts, view), icons: contactArrows(contacts, view, tile) },
+    reticle ?? targetArrow(target, view, { tile, rects: arrowRects }),
+    { models: steerModels(place, cursor, surface) },
+  ],
+  windows: {
+    models: [...windows, ...damage.models(placeDamage)],
+    panels: [{ before: gaugeWindow + 1, batches: gaugeBatches({ power, shield, hull }, surface) }],
+    icons,
+    labels,
+  },
+  cursor: { texture, shape, hotspot, position },
+})
+
+renderer.render(withFade(frame, fade), {}, { over: true })
+```
+
+| `HudScene` field | Is |
+| ---------------- | -- |
+| `surface`        | The whole surface, in pixels |
+| `flight`         | `HudPiece[]`, `undefined` ones skipped: `{ models?, draws?, lines?, icons?, labels? }`. Every line goes over every model and draw, every icon over those, then every label |
+| `windows`        | `{ models?, panels?, icons?, labels? }`: an `InterfaceScene`'s, and its buttons' icons |
+| `tooltip`        | `{ box, fill? }`: its text's box in pixels. The text itself is one of `windows.labels` |
+| `cursor`         | `HudCursor`: a `[Cursor]` and its `[Shape]`, in pixels |
+| `text`           | The `TextPainter` the labels are painted with; none drawn without |
+| `time`, `limits` | As in `Scene` |
+
+| Export | Does |
+| ------ | ---- |
+| `contactLines`, `contactArrows` | Contacts' brackets, and arrows towards those out of view: `HudContact[]` with a `position`, `radius`, `colour` and what it is. Leave the target out |
+| `targetReticle`, `targetArrow` | The target's, in view and out: each nothing where the other draws. `HudTarget` adds `hull`, `shield`, `name`, `caption`, `rating` |
+| `TargetPulse`        | The reticle's opening on a new target |
+| `diamondLines`, `waypointArrow`, `leadLines` | A waypoint that isn't the target, and the cross where to fire |
+| `bracketLines`, `contactColour` | The same for a contact already placed |
+| `attitudeColour`, `isHostile` | By a contact's attitude to the player, -1 to 1 |
+| `contactOnScreen`, `contactDistance`, `interfacePoint`, `edgePoint` | The ways between the world, pixels and interface space |
+| `hudRect`            | The extent of a mesh used as a measure: `hud_reticle*.3db` in `xy` for `ReticleRects`, `hud_targethealth.3db` and `hud_targetshields.3db` in `xz` for `ArrowRects` |
+| `gaugeBatches`       | `({ power, shield, hull }, surface)`, for `panels` |
+| `speedText`, `thrustText`, `cruiseText`, `rangeText`, `numberText` | What the numbers say, and their colours |
+| `steerModels`, `DamageArrows` | Models the host stands with a `place(world)` of its own |
+| `montageCell`, `MontageTile`, `HudIcon` | A `[Montage]` entry's cell, and an icon at a point |
+| `pointLabel`         | A label as the HUD writes over the view |
+| `HUD_RED`, `HUD_GREEN`, `HUD_BLUE`, `HUD_VIOLET`, `HUD_WHITE`, `HUD_CHROME` | The rest of the palette |
+| `TOOLTIP_FILL`, `OBJECT_TOOLTIP_FILL`, `OBJECT_TOOLTIP_TEXT` | A button's tooltip, and that of something in space |
+| `RETAIL_CONTACT_LIMITS`, `RETAIL_RETICLE_LIMITS`, `RETAIL_ARROW_LIMITS`, `RETAIL_GAUGE_LIMITS`, `RETAIL_STEER_LIMITS`, `RETAIL_DAMAGE_LIMITS` | What the executable hardcodes |
+
+`InterfacePulse.from(colour)` is the pulse of something with a colour of its own.
 
 ## The screen's fade
 

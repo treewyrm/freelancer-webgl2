@@ -155,6 +155,10 @@ the same mesh in a library would, pixel for pixel. Retail never shows its one su
 `FX/MISC/tlrtube.3db`; naming it as a solar's `DA_archetype` would put it in a reference scene, if the game
 loads it there.
 
+**The flight HUD is captured only over loot** (`tractor_loot`, `tractor_reach`). Wanted: a hostile target with shields up, another
+out of view, its lead and a damage arrow (`hud_hostile`); mouse flight with the cursor well off the middle (`hud_steer`); a waypoint in view and
+one out of it (`hud_waypoint`). What each would settle is in [HUD.md](retail/HUD.md#open).
+
 **Nomad's picture misses by more than the rest**: `no_fighter` is 97.1% within 2, mean 0.58, with state
 and every vertex matching. The suspicion is where each GPU places a nearest-mip transition; it has its
 own limit until a real GPU can say.

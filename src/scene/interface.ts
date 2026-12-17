@@ -132,6 +132,15 @@ export const INTERFACE_CYAN: InterfaceColour = [0x87, 0xc3, 0xe0, 0xff]
 export const INTERFACE_AMBER: InterfaceColour = [0xf5, 0xea, 0x52, 0xff]
 export const INTERFACE_GREY: InterfaceColour = [0xb9, 0xb9, 0xb9, 0xff]
 
+/** The rest of the palette (`nn_ui_pulse.cpp`, `0x561c20`–`0x561d80`), by what the HUD uses each for. */
+export const HUD_RED: InterfaceColour = [0xbf, 0x1d, 0x1d, 0xff]
+export const HUD_GREEN: InterfaceColour = [0x3b, 0xbf, 0x1d, 0xff]
+export const HUD_BLUE: InterfaceColour = [0x48, 0x48, 0xe0, 0xff]
+export const HUD_VIOLET: InterfaceColour = [0xce, 0x5a, 0xff, 0xff]
+export const HUD_WHITE: InterfaceColour = [0xff, 0xff, 0xff, 0xff]
+/** What frames and boxes are lined with, cyan at three quarters (`0x679bb4`). */
+export const HUD_CHROME: InterfaceColour = [0x87, 0xc3, 0xe0, 0xc0]
+
 /** A button's colours (`NnButtonControl::Draw`, `0x55b167`): selected, and inactive. */
 export const BUTTON_SELECTED: InterfaceColour = [0xff, 0xff, 0x00, 0xff]
 export const BUTTON_INACTIVE: InterfaceColour = [0x80, 0x80, 0x80, 0xff]
@@ -178,15 +187,32 @@ export class InterfacePulse {
 
   /** `NnUiPulseBlendArgb` (`0x561da0`): each byte `to + trunc((from - to) t)`. */
   get colour(): InterfaceColour {
+    return this.#blend(INTERFACE_CYAN, INTERFACE_GREY)
+  }
+
+  /**
+   * The pulse of something that has a colour of its own, as a contact's bracket under the cursor does
+   * (`NnUiPulseBlendFromArgb`, `0x561f20`): from it through a grey of its own to amber and back.
+   */
+  from(colour: InterfaceColour): InterfaceColour {
+    const halfway = [0, 1, 2].map(
+      (at) => (colour[at]! - Math.trunc((INTERFACE_AMBER[at]! - colour[at]!) * -0.5)) & 0xff,
+    )
+    const level = Math.trunc((halfway[0]! + halfway[1]! + halfway[2]!) / 3)
+
+    return this.#blend(colour, [level, level, level, 0xff])
+  }
+
+  #blend(base: InterfaceColour, grey: InterfaceColour): InterfaceColour {
     const norm = f(this.phase / HALF)
     const [from, to, t] =
       this.direction === 0
         ? norm < 0.5
-          ? [INTERFACE_GREY, INTERFACE_CYAN, f(norm + norm)]
-          : [INTERFACE_AMBER, INTERFACE_GREY, f(f(norm - 0.5) + f(norm - 0.5))]
+          ? [grey, base, f(norm + norm)]
+          : [INTERFACE_AMBER, grey, f(f(norm - 0.5) + f(norm - 0.5))]
         : norm < 0.5
-          ? [INTERFACE_GREY, INTERFACE_AMBER, f(norm + norm)]
-          : [INTERFACE_CYAN, INTERFACE_GREY, f(f(norm - 0.5) + f(norm - 0.5))]
+          ? [grey, INTERFACE_AMBER, f(norm + norm)]
+          : [base, grey, f(f(norm - 0.5) + f(norm - 0.5))]
     const byte = (at: number) => to[at]! + Math.trunc((from[at]! - to[at]!) * t)
 
     return [byte(0), byte(1), byte(2), byte(3)]

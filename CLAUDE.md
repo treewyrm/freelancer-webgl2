@@ -106,6 +106,7 @@ Flat, one directory per subsystem, added when there is code for it. A subsystem 
 | `alchemy/`      | Particle effects: run, draws, programs | `src/alchemy/`                       |
 | `thorn/`        | THN playback: clock, placement, paths | `src/Thorn/`, `gf_thorn_*`, `gf_script_object.cpp` |
 | `text/`         | Labels and rich text: rasteriser, layout, quads | `font_*.cpp`, `rich_text_win.cpp`, `common_renderdisplaylist.cpp` |
+| `hud/`          | The flight HUD: its elements and frame | `hud_*.cpp`, `nn_montage_draw.cpp`, `input_manager.cpp` |
 | `harness.ts`    | GPU test runner, never shipped        |                                       |
 | `capture/`      | Capture reader and texture names, never shipped |                             |
 | `reference/`    | Reference scenes and their install, never shipped |                           |
