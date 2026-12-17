@@ -40,7 +40,15 @@ The extension's model viewer, character editor, material preview, effect editor,
 Loadouts and Beams editors draw with it; its own renderer is down to the camera, the pick and the
 overlays.
 
-Not drawn yet: the HUD and 2D interface. Wanted beyond retail, as an option: keeping a Targa's 24
+These draw, and are only partly checked against retail:
+
+- **The interface**: its models, labels, rich text panels and the screen's fade. The main menu's labels
+  are checked.
+- **The flight HUD**: brackets, the target's reticle, gauges, icons, arrows, the target view, the comm
+  window and the cursor. What a capture shows matches; hostile contacts, shields, waypoints, steering,
+  damage, the target view and the comm window have none yet. See [HUD.md](docs/retail/HUD.md#open).
+
+Not drawn yet: what is particular to the NeuroNet and dealer screens. Wanted beyond retail, as an option: keeping a Targa's 24
 bits, where retail narrows it to 16 and bands a starsphere.
 
 ## Use
@@ -102,6 +110,8 @@ Each kind of picture has its own collector, since each orders, lights and fogs d
 | `collectFrame`      | A preview: models and effects, under lights the host chooses   |
 | `collectSpaceFrame` | A system as the game frames space, from a `SpaceScene`         |
 | `collectRoomFrame`  | A base room, with its lights, flashlights and shadows          |
+| `collectInterfaceFrame` | The interface's models and text, over another frame        |
+| `collectHudFrame`   | The flight HUD, over a space frame                             |
 
 `thorn` plays THN scripts: their clock, events, placement and paths. It draws nothing itself; a room
 or space frame draws what it places.
