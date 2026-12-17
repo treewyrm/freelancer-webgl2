@@ -1,31 +1,19 @@
-import { readMaterialLibrary, getMaterial } from '@treewyrm/freelancer/material'
 import { Matrix4, type Vector3 } from '@treewyrm/freelancer/math'
-import { readRigidModel } from '@treewyrm/freelancer/rigid'
-import { readTextureLibrary, type Texture } from '@treewyrm/freelancer/texture'
-import { Directory } from '@treewyrm/freelancer/utf'
-import { getMesh, readVMeshLibrary } from '@treewyrm/freelancer/vmesh'
 import type { Fixture } from '#/harness.js'
 import { bracketLines } from '#/hud/contacts.js'
 import type { HudCursor } from '#/hud/cursor.js'
 import { collectHudFrame, type HudTooltip } from '#/hud/frame.js'
 import { gaugeBatches, type HudGauges } from '#/hud/gauges.js'
-import { montageCell, type HudIcon } from '#/hud/montage.js'
 import { barDraws } from '#/hud/reticle.js'
-import { hudRect, type ScreenContact } from '#/hud/screen.js'
-import { placeParts, type ByteColour, type SceneModel } from '#/scene/frame.js'
-import { HUD_RED, HUD_WHITE, tintOf } from '#/scene/interface.js'
+import type { ScreenContact } from '#/hud/screen.js'
+import type { ByteColour } from '#/scene/frame.js'
+import { HUD_RED, HUD_WHITE } from '#/scene/interface.js'
 import { createRenderer } from '#/scene/render.js'
-
-/** An icon by its page in `buttontextures.txm` and its cell there. */
-export interface PageIcon extends Omit<HudIcon, 'tile'> {
-  page: string
-  cell: number
-  side: number
-}
+import { loadHudArt, type HudModel, type PageIcon } from './hud-load.js'
 
 export interface HudArgs {
   /** In draw order. `gauges` follows the one it names. */
-  windows: { model: string; position: Vector3; tint?: ByteColour }[]
+  windows: HudModel[]
   gauges: { after: string; values: HudGauges }
   bracket: { at: ScreenContact; colour: ByteColour }
   bar: { position: Vector3; scale: number; hull: number }
@@ -50,48 +38,17 @@ export interface HudReport {
 export default (async (gl, { args, read }) => {
   const scene = args as HudArgs
   const { width, height } = gl.canvas
-  const directory = async (path: string) => Directory.read(await read(path))
-  const generic = readVMeshLibrary(await directory('INTERFACE/interface.generic.vms'))
-  const pages = [...readTextureLibrary(await directory('INTERFACE/buttontextures.txm'))]
-  const cursors = [...readTextureLibrary(await directory('SCREENS/cursor.txm'))]
-  const image = (of: typeof pages, name: string): Texture => {
-    const found = of.find((one) => one.name.toLowerCase() === name.toLowerCase())
-    if (found?.type !== 'image') throw new Error(`No texture ${name}`)
-    return found
-  }
-  const iconsOf = (icons: readonly PageIcon[]): HudIcon[] =>
-    icons.map(({ page, cell, side, ...icon }) => ({
-      ...icon,
-      tile: { texture: image(pages, page), ...montageCell(cell, side) },
-    }))
-
-  const models: SceneModel[] = []
-  for (const { model: path, position, tint } of scene.windows) {
-    const root = await directory(`INTERFACE/${path}`)
-    const materials = [...readMaterialLibrary(root)]
-    const textures = [...readTextureLibrary(root)]
-
-    models.push({
-      parts: placeParts(readRigidModel(root), Matrix4.translation(position)),
-      mesh: (id) => getMesh(generic, id),
-      material: (id) => getMaterial(materials, id),
-      texture: (name) => textures.find((one) => one.name.toLowerCase() === name.toLowerCase()),
-      ...(tint && { instance: tintOf(tint) }),
-    })
-  }
-
+  const { iconsOf, modelsOf, rectOf, cursor } = await loadHudArt(read)
+  const models = await modelsOf(scene.windows)
   const surface = { width, height }
-  const [hull] = placeParts(
-    readRigidModel(await directory('INTERFACE/HUD/hud_reticle_health.3db')),
-    Matrix4.identity,
-  )
+  const rect = await rectOf('hud_reticle_health')
   const { position, scale, hull: ratio } = scene.bar
   const frame = collectHudFrame({
     surface,
     flight: [
       {
         draws: barDraws(
-          [{ rect: hudRect(hull!.reference.boundingBox), ratio, colour: HUD_RED }],
+          [{ rect, ratio, colour: HUD_RED }],
           Matrix4.multiply(Matrix4.translation(position), Matrix4.scaling(scale)),
         ),
         lines: bracketLines(scene.bracket.at, scene.bracket.colour),
@@ -109,7 +66,7 @@ export default (async (gl, { args, read }) => {
       icons: iconsOf(scene.icons),
     },
     tooltip: scene.tooltip,
-    cursor: { colour: HUD_WHITE, ...scene.cursor, texture: image(cursors, 'newcursors') },
+    cursor: { colour: HUD_WHITE, ...scene.cursor, texture: cursor },
   })
   // The windows' models draw in the interface's own materials, after the flight's and before the tooltip.
   const windows = frame.draws.filter(

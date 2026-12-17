@@ -11,7 +11,8 @@ import { after, before, describe, test } from 'node:test'
 import type { Browser } from 'playwright'
 import { readCapture, type CaptureDraw } from '#/capture/capture.js'
 import { launch, runFixture, saveArtifact } from '#/harness.js'
-import type { HudArgs, HudReport, PageIcon } from './hud.fixture.js'
+import type { HudArgs, HudReport } from './hud.fixture.js'
+import type { PageIcon } from './hud-load.js'
 
 const data = process.env['FREELANCER_DATA'] ?? join(homedir(), 'Downloads/Freelancer/DATA')
 const references = process.env['FREELANCER_REFERENCES'] ?? 'references'

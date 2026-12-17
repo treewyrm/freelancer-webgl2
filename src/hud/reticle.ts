@@ -45,7 +45,7 @@ export interface HudTarget {
   playerOwned?: boolean
   /** Over the name, or a waypoint's only words. */
   caption?: string
-  /** A ship's toughness, at the lower right. */
+  /** A ship's toughness, at the upper right. */
   rating?: number
 }
 

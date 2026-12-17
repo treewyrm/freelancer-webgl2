@@ -12,6 +12,10 @@ the host supplies the bytes of its own install.
 
 Frames drawn by this library from a retail install, at the game's 1024×768.
 
+![The flight HUD over a Liberty Defender facing a Rogue, Planet Manhattan behind and Fort Bush to the left](docs/images/system-li01-hud.png)
+
+The flight HUD before Planet Manhattan, New York (LI01). The fight is staged: `npm run hud` draws it.
+
 | | |
 | --- | --- |
 | ![The main menu's planet chunks scene](docs/images/menu-planetchunks.png) | ![Trent on Manhattan, three men talking behind him, from the opening cutscene](docs/images/cutscene-s002xe.png) |
