@@ -23,17 +23,21 @@ after(() => browser.close())
 
 const BLUE = [0, 0, 255]
 
+const near = (actual: readonly number[], expected: readonly number[]) =>
+  actual.forEach((value, at) =>
+    assert.ok(Math.abs(value - expected[at]!) <= 1, `${actual} is not ${expected}`),
+  )
+
 test('raises no GL error', () => assert.equal(report.error, 0))
 
-test('a texel lands on its pixel, and an edge covers the background in a darker colour', () => {
+test('a texel lands on its pixel, and an edge blends with the background', () => {
   const { row } = report
 
   assert.deepEqual(row[3], BLUE)
   assert.deepEqual(row[4], [255, 255, 255])
-  // 16 of 31, and 1 of 31: neither has any of the blue behind it.
-  assert.deepEqual(row[5], [132, 132, 132])
-  assert.deepEqual(row[6], [8, 8, 8])
-  // Under one part in 32, nothing.
+  // White at a half, and at 8 of 255, with the blue whole behind them: no dark rim.
+  assert.deepEqual(row[5], [128, 128, 255])
+  assert.deepEqual(row[6], [8, 8, 255])
   assert.deepEqual(row[7], BLUE)
 })
 
@@ -41,9 +45,9 @@ test('the shadow lies under the text', () => {
   const { shadowed } = report
 
   assert.deepEqual(shadowed[4], [255, 255, 255])
-  // The shadow's first texel shows only where the text left a hole; its second, at half, beyond it.
-  assert.deepEqual(shadowed[6], [8, 8, 8])
-  assert.deepEqual(shadowed[7], [4, 4, 4])
+  // The shadow's first texel under the text's faintest; its second, at half, over the blue.
+  assert.deepEqual(shadowed[6], [16, 16, 16])
+  near(shadowed[7]!, [4, 4, 131])
   assert.deepEqual(shadowed[9], BLUE)
 })
 

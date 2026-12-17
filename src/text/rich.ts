@@ -279,7 +279,7 @@ export const richFont =
   }
 
 /**
- * A panel's pixels, `0xRRGGBB` over black (`DeviceTRC::execute_text`, `0x6328240`): each run's shadow,
+ * A panel's pixels, `0xAARRGGBB` over nothing (`DeviceTRC::execute_text`, `0x6328240`): each run's shadow,
  * then the run, in order, its text's upper left corner at `origin`.
  */
 export const paintRichText = (
@@ -313,15 +313,15 @@ export const paintRichText = (
 
           const at = (atY + y) * width + atX + x
           const under = pixels[at]!
-          const mix = (shift: number) => {
-            const from = (under >>> shift) & 0xff
+          // Over what's there: what shows of it is what this leaves uncovered.
+          const rest = ((under >>> 24) * (255 - covered)) / 255
+          const alpha = covered + rest
+          const mix = (shift: number) =>
+            Math.round(
+              (((colour >>> shift) & 0xff) * covered + ((under >>> shift) & 0xff) * rest) / alpha,
+            ) << shift
 
-            return (
-              Math.round(from + ((((colour >>> shift) & 0xff) - from) * covered) / 255) << shift
-            )
-          }
-
-          pixels[at] = mix(16) | mix(8) | mix(0)
+          pixels[at] = ((Math.round(alpha) << 24) | mix(16) | mix(8) | mix(0)) >>> 0
         }
     }
     // The word's colour is a COLORREF, `0xBBGGRR`.

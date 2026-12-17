@@ -20,6 +20,12 @@ pixel isn't 0** (`0x412b80`, `BaseRichTextWin::Draw`; decomp, format observed).
 replaces what's behind it rather than blending. In the menu's screenshot an edge of NEW GAME is
 `39 52 5E`, 13/31 of the tint, over a background of `0F 0F 29` (observed).
 
+**The rim hardly shows in retail**, because GDI's hinting puts strokes on whole pixels. In `tractor_loot` the
+tooltip has no partly covered pixel at all, over a grey that would show one, and *Consumer Goods* has a few, at
+its curves (observed). **This library departs from it here**: a canvas doesn't hint, so every stroke has a
+soft edge, and the game's alpha drew a black outline round it over anything bright. `textTexture` carries
+coverage in the alpha instead, at 8 bits. Over black the two are the same picture.
+
 The quads are texture times colour, `SRCALPHA` and `INVSRCALPHA`, point sampled and clamped, `ZENABLE` 0,
 at whole pixels less a half, so a texel lands on a pixel (observed).
 

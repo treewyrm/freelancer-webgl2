@@ -411,8 +411,7 @@ export class TextPainter {
       const coverage = this.#rasterizer.rasterize(font, text, width, height)
 
       string = {
-        // White on black: coverage is the colour.
-        texture: textTexture(text, width, height, (at) => coverage[at]! * 0x010101),
+        texture: textTexture(text, width, height, (at) => ((coverage[at]! << 24) | 0xffffff) >>> 0),
         used: this.#frame,
       }
       this.#strings.set(key, string)

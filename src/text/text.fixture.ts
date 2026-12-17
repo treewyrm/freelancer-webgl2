@@ -11,7 +11,7 @@ import { textTexture } from './surface.js'
 
 export interface TextReport {
   error: number
-  /** Row 8 of a four-texel string at x 4: covered, half, barely, not. Its shadow is two right and down. */
+  /** Row 8 of a four-texel string at x 4: covered, half, barely, not at all. Its shadow is two right and down. */
   row: number[][]
   /** Row 10, the string's second, over its shadow's first. */
   shadowed: number[][]
@@ -55,8 +55,8 @@ export default ((gl) => {
     ...parts,
   })
 
-  const coverage = [0xff, 0x80, 0x08, 0x07]
-  const texture = textTexture('text', 4, 4, (at) => coverage[at % 4]! * 0x010101)
+  const coverage = [0xff, 0x80, 0x08, 0]
+  const texture = textTexture('text', 4, 4, (at) => ((coverage[at % 4]! << 24) | 0xffffff) >>> 0)
   const quads = stringQuads(
     { x: 4, y: 8, width: 4, height: 4 },
     [255, 255, 255, 255],
@@ -92,7 +92,7 @@ export default ((gl) => {
     ...{ x0: -0.5, y0: -0.5, x1: width - 0.5, y1: height - 0.5, z: 1, rhw: 1 },
     ...{ u0: 0, v0: 0, u1: 1, v1: 1, color: 0xffffffff },
   }
-  const white = textTexture('white', 1, 1, () => 0xffffff)
+  const white = textTexture('white', 1, 1, () => 0xffffffff)
 
   renderer.render(
     frameOf({

@@ -1,33 +1,30 @@
-/** Rasterised text as the texture the game uploads: A1R5G5B5, its alpha set wherever it isn't black. */
+/**
+ * Rasterised text as a texture: 8 bits a channel, its coverage in its alpha, so an edge blends with what's
+ * behind it. The game's is A1R5G5B5 with the coverage in the colour and alpha set wherever that isn't 0
+ * (`0x412b80`), which darkens what an edge half covers. GDI's hinting leaves few such pixels; a canvas
+ * leaves one along every stroke, and they'd outline the text in black. See docs/retail/TEXT.md.
+ */
 import type { Texture } from '@treewyrm/freelancer/texture'
 
-/**
- * A texture of `0xRRGGBB` pixels' top five bits a channel. Alpha is 1 for any that isn't then 0
- * (`0x412b80`), so an antialiased edge covers what's behind it in a darker colour: text has a dark rim.
- * That GDI truncates to five bits is not checked.
- */
+/** A texture of `0xAARRGGBB` pixels, the colour not multiplied by the alpha. */
 export const textTexture = (
   name: string,
   width: number,
   height: number,
-  colourAt: (at: number) => number,
+  pixelAt: (at: number) => number,
 ): Texture => {
-  const level = new Uint8Array(width * height * 2)
+  const level = new Uint8Array(width * height * 4)
 
   for (let at = 0; at < width * height; at++) {
-    const rgb = colourAt(at)
-    const pixel = ((rgb >> 9) & 0x7c00) | ((rgb >> 6) & 0x3e0) | ((rgb >> 3) & 0x1f)
-
-    if (!pixel) continue
-    level[at * 2] = pixel & 0xff
-    level[at * 2 + 1] = (pixel >> 8) | 0x80
+    const pixel = pixelAt(at)
+    level.set([(pixel >>> 16) & 0xff, (pixel >>> 8) & 0xff, pixel & 0xff, pixel >>> 24], at * 4)
   }
 
   return {
     name,
     type: 'image',
-    storage: 'dds',
-    format: 'rgba16_5551',
+    storage: 'targa',
+    format: 'rgba32_8888',
     width,
     height,
     flip: false,

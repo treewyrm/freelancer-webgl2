@@ -55,8 +55,8 @@ its own `collect`. Previews have no game frame to match: there the host chooses 
 ## Text
 
 Text is rasterised by a 2D canvas, as GDI does it for the game, then drawn as screen quads: entries in
-`Frame.quadLayers`, each in front of a draw. A canvas laid over the picture would blend edges the game
-doesn't and cover the fade. Layout asks only for a `TextRasterizer`, so it runs in Node.
+`Frame.quadLayers`, each in front of a draw. A canvas laid over the picture would cover the fade and
+the cursor. Layout asks only for a `TextRasterizer`, so it runs in Node.
 
 ## Windows with a camera
 

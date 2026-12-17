@@ -111,13 +111,31 @@ test('a run is laid over its shadow, and both over the runs before', () => {
     { x: 0, y: -1 },
     { colour: 0x0a0a0a, offset: 1 },
   )
-  const [A, S] = [0x204060, 0x0a0a0a]
+  const [A, S] = [0xff204060, 0xff0a0a0a]
 
   // The cell is 2 by 4, its first row scrolled off.
   assert.deepEqual(
     [...pixels],
     [A, A, S, 0, A, A, S, 0, A, A, S, 0, 0, S, S, 0, 0, 0, 0, 0, 0, 0, 0, 0],
   )
+})
+
+test('what half covers a shadow mixes with it, and what half covers nothing lets it through', () => {
+  const [over, alone] = paintRichText(
+    {
+      ...fakeRasterizer(),
+      // Whole then half: the shadow's first texel lies under the text's second.
+      rasterize: () => new Uint8Array([255, 128, 255, 128, 255, 128, 255, 128]),
+    },
+    [{ x: -1, y: -1, text: 'a', style: 0xffffff << 8 }],
+    font,
+    { width: 2, height: 1 },
+    { x: 0, y: 0 },
+    { colour: 0, offset: 1 },
+  )
+
+  assert.equal(over, 0xff808080)
+  assert.equal(alone, 0x80000000)
 })
 
 describe('TextPainter.panel', () => {
@@ -161,7 +179,7 @@ describe('TextPainter.panel', () => {
       const { levels, width } = batches[0]!.texture!
       const first = levels[0]!.findIndex((byte) => byte !== 0)
 
-      return { row: Math.floor(first / 2 / width), spare: box.height - 8 }
+      return { row: Math.floor(first / 4 / width), spare: box.height - 8 }
     }
     const bottom = rowOf('bottom')
     const center = rowOf('center')

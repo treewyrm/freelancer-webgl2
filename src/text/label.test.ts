@@ -82,11 +82,11 @@ describe('stringQuads', () => {
     assert.deepEqual(stringQuads({ ...row, x: 2000 }, INTERFACE_CYAN, [...shadow], SURFACE), []))
 })
 
-test('coverage narrows to five bits, and alpha is set only where something is left', () => {
-  const pixels = [0, 0x070707, 0x080808, 0xffffff]
-  const { levels } = textTexture('t', 4, 1, (at) => pixels[at]!)
+test('a pixel keeps its colour, and its coverage as alpha', () => {
+  const pixels = [0, 0x80ffffff, 0xff204060]
+  const { levels } = textTexture('t', 3, 1, (at) => pixels[at]!)
 
-  assert.deepEqual([...new Uint16Array(levels[0]!.slice().buffer)], [0, 0, 0x8421, 0xffff])
+  assert.deepEqual([...levels[0]!], [0, 0, 0, 0, 255, 255, 255, 128, 0x20, 0x40, 0x60, 255])
 })
 
 describe('TextPainter', () => {
@@ -131,7 +131,7 @@ describe('TextPainter', () => {
 })
 
 test('labels lie over every model, and a panel under the model after it', () => {
-  const batches = [{ texture: textTexture('t', 1, 1, () => 0xffffff), quads: [] }]
+  const batches = [{ texture: textTexture('t', 1, 1, () => 0xffffffff), quads: [] }]
   const frame = collectInterfaceFrame({
     aspect: 4 / 3,
     models: [],
