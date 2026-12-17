@@ -5,6 +5,7 @@ import { Matrix3, Matrix4, Vector3 } from '@treewyrm/freelancer/math'
 import type { Texture } from '@treewyrm/freelancer/texture'
 import type { SceneModel } from '#/scene/frame.js'
 import {
+  HUD_CHROME,
   HUD_RED,
   HUD_VIOLET,
   HUD_WHITE,
@@ -13,6 +14,7 @@ import {
 } from '#/scene/interface.js'
 import { fakeRasterizer } from '#/text/fake.js'
 import { TextPainter } from '#/text/label.js'
+import { commWindow } from './comm.js'
 import { contactArrows, targetArrow, waypointArrow, type ArrowTile } from './arrows.js'
 import {
   attitudeColour,
@@ -31,6 +33,17 @@ import { numberText } from './piece.js'
 import { rangeText, targetReticle, TargetPulse, type ReticleRects } from './reticle.js'
 import { contactOnScreen, edgePoint, type HudView } from './screen.js'
 import { steerWorlds } from './steer.js'
+import {
+  damageColour,
+  ScanSweep,
+  SubTargetFlash,
+  targetCamera,
+  targetPartColour,
+  targetView,
+  targetViewPixel,
+  targetViewport,
+  type TargetSight,
+} from './target-view.js'
 
 const surface = { width: 1024, height: 768 }
 const origin = { x: 0, y: 0, z: 0 }
@@ -457,4 +470,157 @@ test('the frame keeps the order: lines, icons, labels, windows, tooltip, their i
     frame.draws.every(({ depthFunc }) => depthFunc === 'always'),
     true,
   )
+})
+
+describe('the target view', () => {
+  const sight: TargetSight = {
+    centre: { x: 0, y: 0, z: -100 },
+    radius: 10,
+    from: { position: origin, orientation: Matrix3.identity },
+  }
+  const distance = 11 / Math.tan((35 * Math.PI) / 180)
+
+  test("stands an eighth inside its window's box", () => {
+    const { x, y, width, height } = targetViewport(surface)
+    const middle = 512 - 0.387 * 995.56 - 0.0125 * 1024
+    near(x + width / 2, middle, 1.5)
+    near(width, 0.75 * 0.22 * 995.56, 2)
+    near(y + height / 2, 384 + 0.29 * 995.56, 1.5)
+  })
+
+  test("looks the player's way, four times as far off for loot, or down on it", () => {
+    const camera = targetCamera(sight)
+    near(camera.position.z, -100 + distance)
+    near(camera.position.x, 0)
+    near(targetCamera({ ...sight, loot: true }).position.z, -100 + 4 * distance, 1e-4)
+
+    const above = targetCamera({ ...sight, above: Matrix3.identity })
+    near(above.position.y, distance)
+    // Its nose, down -Z, is up.
+    const [x, y] = targetViewPixel({ x: 0, y: 0, z: -105 }, above, { width: 100, height: 100 })
+    near(x, 50)
+    assert.ok(y < 50)
+  })
+
+  test("keeps the player's up, from any side", () => {
+    const camera = targetCamera({
+      ...sight,
+      from: { ...sight.from, position: { x: 100, y: 50, z: -100 } },
+    })
+    const at = (point: Vector3) => targetViewPixel(point, camera, { width: 100, height: 100 })
+
+    near(at(sight.centre)[0], 50, 1e-3)
+    near(at(sight.centre)[1], 50, 1e-3)
+    assert.ok(at({ x: 0, y: 5, z: -100 })[1] < 50)
+    // From its +X side, further away along -Z is to the right.
+    assert.ok(at({ x: 0, y: 0, z: -105 })[0] > 50)
+  })
+
+  test('colours by damage, dimmed on the hull', () => {
+    assert.deepEqual(
+      [0.8, 0.6, 0.4].map((health) => damageColour(health)),
+      [HUD_CHROME, [0xff, 0x80, 0x40, 0xff], [0xff, 0x40, 0x40, 0xff]],
+    )
+    assert.deepEqual(targetPartColour({}), [94, 136, 156, 134])
+    assert.deepEqual(targetPartColour({ equipment: true }), [0x48, 0x48, 0xe0, 0xff])
+    assert.deepEqual(
+      targetPartColour({ equipment: 'ready', health: 0.3 }),
+      [0xf5, 0xea, 0x52, 0xff],
+    )
+    const pulse = new InterfacePulse()
+    pulse.advance(0.15)
+    assert.deepEqual(damageColour(0.1, pulse), [127, 63, 63, 255])
+  })
+
+  test('a sphere is fourteen rings and sixteen meridians', () => {
+    const { frame, camera } = targetView(
+      { sight, sphere: { world: Matrix4.identity, radius: 10 } },
+      surface,
+    )
+    assert.equal(frame.draws[0]!.count, (14 * 16 + 15 * 16) * 2)
+    near(camera.fovh, 45, 0.5)
+  })
+
+  test("the scanner's cross runs a hardpoint each 0.3 s and trails ten", () => {
+    const sweep = new ScanSweep()
+    const pixels = [
+      [0, 0],
+      [30, 60],
+      [90, 90],
+    ] as const
+    const crosses = () => {
+      const { mesh, count } = sweep.draw({ width: 100, height: 100 }, Matrix4.identity)!
+      const data = new DataView(mesh.vertices.buffer)
+      return {
+        count: count / 4,
+        x: data.getFloat32(0, true),
+        alphas: Array.from({ length: count / 4 }, (_, age) => data.getUint8(age * 96 + 15)),
+      }
+    }
+
+    sweep.advance(0.1, 3, (index) => pixels[index]!)
+    assert.deepEqual([crosses().count, crosses().x], [1, 10])
+    sweep.advance(0.3, 3, (index) => pixels[index]!)
+    assert.deepEqual(crosses(), { count: 2, x: 50, alphas: [128, 64] })
+    for (let frame = 0; frame < 20; frame++) sweep.advance(0.01, 3, (index) => pixels[index]!)
+    assert.equal(crosses().count, 11)
+  })
+
+  test("a sub-target's bracket closes from 128 times its size, and stays", () => {
+    const flash = new SubTargetFlash()
+    const lines = () => flash.draw([50.2, 50], surface, Matrix4.identity)
+
+    assert.equal(lines().count, 28 * 2)
+    flash.reset()
+    assert.equal(lines().count, 3 * 28 * 2)
+    assert.equal(lines().blendMode, 'screen')
+    near(new Float32Array(lines().mesh.vertices.buffer)[0]!, 50 - 16 * 128 * 1.4, 0.01)
+    flash.advance(1)
+    near(new Float32Array(lines().mesh.vertices.buffer)[0]!, 50 - 16)
+  })
+})
+
+describe('the comm window', () => {
+  const backdrop = { ...texture, name: 'backdrop' }
+
+  test('draws its frame, its speaker and the static, in that order', () => {
+    const speaker = [
+      { parts: [], mesh: () => undefined, material: () => undefined, texture: () => undefined },
+    ]
+    const layers = commWindow({ speaker, backdrop, noise: texture, scatter: [0.5, 0] }, surface)
+
+    assert.deepEqual(
+      layers.map(({ draws, insets }) => [draws?.[0]?.materialName, insets?.length]),
+      [
+        ['comm frame', undefined],
+        [undefined, 1],
+        ['comm static', undefined],
+      ],
+    )
+    const { viewport, frame } = layers[1]!.insets![0]!
+    // 0.2 at depth 2.392, within its border's 0.207.
+    near(viewport.width, (0.2 * 995.56) / 2.392, 2)
+    assert.equal(frame.draws[0]!.materialName, 'comm backdrop')
+    assert.equal(commWindow({ speaker: [], backdrop }, surface).length, 1)
+  })
+
+  test('goes where its window stands', () => {
+    const noise = { ...texture }
+    const frame = collectHudFrame({
+      surface,
+      windows: {
+        layers: commWindow({ speaker: [], backdrop, noise }, surface).map((layer) => ({
+          before: 0,
+          ...layer,
+        })),
+        panels: [{ before: 0, batches: gaugeBatches({ power: 1, shield: 1, hull: 1 }, surface) }],
+      },
+    })
+
+    assert.deepEqual(
+      frame.draws.map(({ materialName }) => materialName),
+      ['comm frame', 'comm static'],
+    )
+    assert.equal(frame.quadLayers![0]!.before, 2)
+  })
 })

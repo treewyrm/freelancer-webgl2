@@ -702,7 +702,8 @@ renderer.render(collectInterfaceFrame({ aspect, models, labels, panels }), {}, {
 | `TextRasterizer`, `TextFont`, `TextMetrics`, `FaceMetrics` | What layout asks of a rasteriser, for a host bringing its own |
 | `RETAIL_TEXT_LIMITS`, `RETAIL_RICH_TEXT_LIMITS` | The game's constants, for `new TextPainter(rasterizer, limits, richLimits)` |
 
-`Frame.quadLayers` (`QuadLayer`) is where both end up, for a host building a frame of its own.
+`Frame.quadLayers` (`QuadLayer`) is where both end up, for a host building a frame of its own. `Frame.insets`
+(`FrameInset`) is another frame in a rectangle of it.
 
 ## The flight HUD
 
@@ -745,7 +746,7 @@ renderer.render(withFade(frame, fade), {}, { over: true })
 | ---------------- | -- |
 | `surface`        | The whole surface, in pixels |
 | `flight`         | `HudPiece[]`, `undefined` ones skipped: `{ models?, draws?, lines?, icons?, labels? }`. Every line goes over every model and draw, every icon over those, then every label |
-| `windows`        | `{ models?, panels?, icons?, labels? }`: an `InterfaceScene`'s, and its buttons' icons |
+| `windows`        | `{ models?, panels?, layers?, icons?, labels? }`: an `InterfaceScene`'s, its buttons' icons, and `HudLayer[]`, `{ before, insets?, draws? }`: `targetView` and each of `commWindow`'s, in front of that index of `models` |
 | `tooltip`        | `{ box, fill? }`: its text's box in pixels. The text itself is one of `windows.labels` |
 | `cursor`         | `HudCursor`: a `[Cursor]` and its `[Shape]`, in pixels |
 | `text`           | The `TextPainter` the labels are painted with; none drawn without |
@@ -759,16 +760,20 @@ renderer.render(withFade(frame, fade), {}, { over: true })
 | `diamondLines`, `waypointArrow`, `leadLines` | A waypoint that isn't the target, and the cross where to fire |
 | `bracketLines`, `contactColour` | The same for a contact already placed |
 | `attitudeColour`, `isHostile` | By a contact's attitude to the player, -1 to 1 |
-| `contactOnScreen`, `contactDistance`, `interfacePoint`, `edgePoint` | The ways between the world, pixels and interface space |
+| `contactOnScreen`, `contactDistance`, `interfacePoint`, `projectInterface`, `edgePoint` | The ways between the world, pixels and interface space |
 | `hudRect`            | The extent of a mesh used as a measure: `hud_reticle*.3db` in `xy` for `ReticleRects`, `hud_targethealth.3db` and `hud_targetshields.3db` in `xz` for `ArrowRects` |
 | `gaugeBatches`       | `({ power, shield, hull }, surface)`, for `panels` |
 | `speedText`, `thrustText`, `cruiseText`, `rangeText`, `numberText` | What the numbers say, and their colours |
 | `steerModels`, `DamageArrows` | Models the host stands with a `place(world)` of its own |
+| `targetView`         | `({ sight, model, stateOf, pulse, sweep }, surface) → inset`: the target as lines, each part coloured by `stateOf(part)`. Or a `sphere`. `sight` is its bounds and the player's ship. To know a part again, place it by a `placeParts` call of its own |
+| `targetPartColour`, `damageColour` | A part's colour, and that of how much is left |
+| `ScanSweep`, `SubTargetFlash` | The scanner's cross, for `targetView`, and the bracket on a chosen sub-target, drawn in a layer after it: `targetViewPixel` plus the inset's corner says where |
+| `commWindow`, `commCamera` | `({ speaker, backdrop, noise, scatter }, surface)` → its border, its picture and its static, a layer each. Stand the speaker before a camera at the origin, upright and facing it, moved by `male_speaker_offset` or the female's |
 | `montageCell`, `MontageTile`, `HudIcon` | A `[Montage]` entry's cell, and an icon at a point |
 | `pointLabel`         | A label as the HUD writes over the view |
 | `HUD_RED`, `HUD_GREEN`, `HUD_BLUE`, `HUD_VIOLET`, `HUD_WHITE`, `HUD_CHROME` | The rest of the palette |
 | `TOOLTIP_FILL`, `OBJECT_TOOLTIP_FILL`, `OBJECT_TOOLTIP_TEXT` | A button's tooltip, and that of something in space |
-| `RETAIL_CONTACT_LIMITS`, `RETAIL_RETICLE_LIMITS`, `RETAIL_ARROW_LIMITS`, `RETAIL_GAUGE_LIMITS`, `RETAIL_STEER_LIMITS`, `RETAIL_DAMAGE_LIMITS` | What the executable hardcodes |
+| `RETAIL_CONTACT_LIMITS`, `RETAIL_RETICLE_LIMITS`, `RETAIL_ARROW_LIMITS`, `RETAIL_GAUGE_LIMITS`, `RETAIL_STEER_LIMITS`, `RETAIL_DAMAGE_LIMITS`, `RETAIL_TARGET_VIEW_LIMITS`, `RETAIL_COMM_LIMITS` | What the executable hardcodes |
 
 `InterfacePulse.from(colour)` is the pulse of something with a colour of its own.
 

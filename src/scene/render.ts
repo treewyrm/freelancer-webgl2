@@ -569,8 +569,29 @@ export const createRenderer = (gl: WebGL2RenderingContext): Renderer => {
       }
     }
 
+    const runInsets = (before: number) => {
+      for (const { before: at, viewport: inset, frame: inner } of frame.insets ?? []) {
+        if (at !== before || !(inset.width > 0) || !(inset.height > 0)) continue
+        release()
+        render(
+          inner,
+          {},
+          {
+            viewport: { ...inset, x: left + inset.x, y: bottom + height - inset.y - inset.height },
+            over: true,
+          },
+        )
+        applyState()
+        previousAmbient = false
+        ownLights = false
+        // The bone buffer may hold the inner frame's.
+        uploaded = undefined
+      }
+    }
+
     frame.draws.forEach((draw, at) => {
       runHooks(at)
+      runInsets(at)
       runLayers(at)
       drawOne(draw)
     })
@@ -580,6 +601,7 @@ export const createRenderer = (gl: WebGL2RenderingContext): Renderer => {
     runHooks(frame.draws.length, (name) => name !== 'end')
     // The last draw may have left its depth range, which nothing else here would reset.
     gl.depthRange(0, 1)
+    runInsets(frame.draws.length)
     runLayers(frame.draws.length)
 
     if (frame.effects.length) {

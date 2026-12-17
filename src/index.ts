@@ -21,6 +21,7 @@ export {
   type Frame,
   type FrameLimits,
   type FrameHook,
+  type FrameInset,
   type HookName,
   type ModelOverride,
   type PlacedPart,
@@ -115,7 +116,13 @@ export {
   type InterfaceColour,
   type InterfaceScene,
 } from '#/scene/interface.js'
-export { collectHudFrame, type HudScene, type HudTooltip, type HudWindows } from '#/hud/frame.js'
+export {
+  collectHudFrame,
+  type HudLayer,
+  type HudScene,
+  type HudTooltip,
+  type HudWindows,
+} from '#/hud/frame.js'
 export { pointLabel, numberText, type HudFaces, type HudPiece } from '#/hud/piece.js'
 export {
   contactDistance,
@@ -123,6 +130,7 @@ export {
   edgePoint,
   hudRect,
   interfacePoint,
+  projectInterface,
   RETAIL_CONTACT_LIMITS,
   type ContactLimits,
   type HudRect,
@@ -175,6 +183,28 @@ export {
   type DamagedShip,
   type DamageLimits,
 } from '#/hud/damage.js'
+export {
+  damageColour,
+  RETAIL_TARGET_VIEW_LIMITS,
+  ScanSweep,
+  SubTargetFlash,
+  targetCamera,
+  targetPartColour,
+  targetView,
+  targetViewPixel,
+  targetViewport,
+  type TargetPart,
+  type TargetSight,
+  type TargetViewLimits,
+  type TargetViewScene,
+} from '#/hud/target-view.js'
+export {
+  commCamera,
+  commWindow,
+  RETAIL_COMM_LIMITS,
+  type CommLimits,
+  type CommWindow,
+} from '#/hud/comm.js'
 export { montageCell, type HudIcon, type MontageTile } from '#/hud/montage.js'
 export { type HudLine, type Pixel } from '#/hud/lines.js'
 export { type HudCursor } from '#/hud/cursor.js'

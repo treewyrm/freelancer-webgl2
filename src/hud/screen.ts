@@ -40,6 +40,12 @@ export const interfacePoint = (x: number, y: number, surface: Viewport): Vector3
   return { x: f((x - centre.x) / scale.x), y: f((centre.y - y) / scale.y), z: -1 }
 }
 
+/** A point in interface space, in pixels. It has to lie before the camera. */
+export const projectInterface = ({ x, y, z }: Vector3, surface: Viewport): [number, number] => {
+  const { centre, scale } = interfaceLens(surface)
+  return [f(centre.x - (x * scale.x) / z), f(centre.y + (y * scale.y) / z)]
+}
+
 /** What the executable hardcodes of a contact's size on screen (`0x4ecfd0`), and a mod can patch. */
 export interface ContactLimits {
   /** A bracket's half side in pixels, at its least and most. */

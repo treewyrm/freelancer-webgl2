@@ -2,7 +2,14 @@
  * The flight HUD's frame, in the game's order (`space_state.cpp`, `0x54b0df` to `0x54b123`, then
  * `Win3DDrawAll`, `0x59e300`; `tractor_loot`'s draws 58 to 122). Pure, no GL. See docs/retail/HUD.md.
  */
-import type { Draw, Frame, QuadLayer, SceneModel, ScreenQuadBatch } from '#/scene/frame.js'
+import type {
+  Draw,
+  Frame,
+  FrameInset,
+  QuadLayer,
+  SceneModel,
+  ScreenQuadBatch,
+} from '#/scene/frame.js'
 import { hooksOf } from '#/scene/frame.js'
 import type { Viewport } from '#/scene/camera.js'
 import { collectInterfaceFrame, type InterfaceScene } from '#/scene/interface.js'
@@ -13,12 +20,22 @@ import { iconBatches, type HudIcon } from './montage.js'
 import type { HudPiece } from './piece.js'
 import { tooltipDraws } from './tooltip.js'
 
+/** A window's own drawing where it stands: insets, then draws. Several at one index go in turn. */
+export interface HudLayer {
+  /** Index of the model it goes in front of, so the length of `models` is after the last. */
+  before: number
+  insets?: readonly Omit<FrameInset, 'before'>[]
+  draws?: readonly Draw[]
+}
+
 /** What stands in the HUD's windows: an `InterfaceScene`, with the icons of its buttons. */
 export interface HudWindows {
   /** In draw order, each placed in interface space, its tint in `instance`. */
   models?: SceneModel[]
   /** Quads where their control stands: the gauges' rows, and rich text. */
   panels?: readonly QuadLayer[]
+  /** The target view and the comm window, each where its own window stands, under any panel there. */
+  layers?: readonly HudLayer[]
   /** Over every model: the game queues them all and draws them once. */
   icons?: readonly HudIcon[]
   /** Over every icon. */
@@ -64,6 +81,7 @@ export const collectHudFrame = ({
   const aspect = surface.width / surface.height
   const draws: Draw[] = []
   const quadLayers: QuadLayer[] = []
+  const insets: FrameInset[] = []
   const unsupported = new Set<string>()
   const unregistered = new Set<string>()
 
@@ -107,7 +125,33 @@ export const collectHudFrame = ({
   )
   write(pieces.flatMap(({ labels = [] }) => labels))
 
-  collect(windows.models ?? [], windows.panels)
+  const { models = [], panels = [], layers = [] } = windows
+  const stops = [...new Set(layers.map(({ before }) => before))].sort((a, b) => a - b)
+  let from = 0
+
+  // The models in runs, each up to the next layer. A panel there goes with the run after it.
+  for (const stop of [...stops, undefined]) {
+    const end = stop ?? models.length
+
+    collect(
+      models.slice(from, end),
+      panels
+        .filter(({ before }) => before >= from && (stop === undefined || before < stop))
+        .map((panel) => ({ ...panel, before: panel.before - from })),
+    )
+    if (stop === undefined) break
+    from = stop
+    for (const { insets: shown = [], draws: own = [] } of layers.filter(
+      ({ before }) => before === stop,
+    )) {
+      for (const inset of shown) {
+        insets.push({ ...inset, before: draws.length })
+        inset.frame.unsupported.forEach((name) => unsupported.add(name))
+        inset.frame.unregistered.forEach((name) => unregistered.add(name))
+      }
+      draws.push(...own)
+    }
+  }
   if (tooltip) draws.push(...tooltipDraws(tooltip.box, surface, view, tooltip.fill))
   lay(iconBatches(windows.icons ?? [], surface))
   write(windows.labels ?? [])
@@ -118,6 +162,7 @@ export const collectHudFrame = ({
     hooks: hooksOf(draws),
     draws,
     ...(quadLayers.length && { quadLayers }),
+    ...(insets.length && { insets }),
     unsupported: [...unsupported],
     unregistered: [...unregistered],
   }

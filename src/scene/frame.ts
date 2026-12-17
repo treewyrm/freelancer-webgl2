@@ -352,6 +352,16 @@ export interface QuadLayer {
   batches: ScreenQuadBatch[]
 }
 
+/** Another frame in a rectangle of this one: a camera in a window, as the HUD's target view has. */
+export interface FrameInset {
+  /** Index of the draw it goes in front of, as a layer's, and under any layer there. */
+  before: number
+  /** In D3D's pixels, from the upper left of this frame's own viewport. */
+  viewport: { x: number; y: number; width: number; height: number }
+  /** Drawn over what's there, its background not drawn, and nothing past the rectangle. */
+  frame: Frame
+}
+
 export interface Frame {
   background: Vector3
   hooks: FrameHook[]
@@ -362,6 +372,7 @@ export interface Frame {
   draws: Draw[]
   /** Text and other flat quads among `draws`, in order of `before`, each under that draw's hooks. */
   quadLayers?: QuadLayer[]
+  insets?: FrameInset[]
   /** Each appearance of each effect, after `draws`, in the game's tree order. */
   effects: EffectDraw[]
   /** Over every effect, as `SpaceObjDrawPass` sets it in a nebula. */
@@ -685,6 +696,51 @@ const wireDraws = (
         baseVertex === reference.vertexStart && elementCount > 0 && numVertices > 0,
     )
     .map(() => draw)
+}
+
+/**
+ * A part's lines in one flat colour, unlit and opaque, whatever is nearer: as the HUD's target view draws
+ * each part (`PartCacheDraw`, `0x406510`). Nothing for a part with no `VWireData`.
+ */
+export const partLines = (
+  part: PlacedPart,
+  library: SceneModel['mesh'],
+  colour: ByteColour,
+): Draw | undefined => {
+  const { wire, reference, world } = part
+  const mesh = wire && library(wire.meshId)
+  if (!mesh) return undefined
+
+  const [x, y, z] = unitColour(colour)
+
+  return {
+    mesh,
+    reference,
+    part,
+    wire,
+    byteOffset: 0,
+    count: wire.indices.length,
+    world,
+    materialName: 'part lines',
+    diffuse: [1, 1, 1, 1],
+    // Lit by nothing but an ambient light of the colour itself.
+    ambient: { x: 1, y: 1, z: 1 },
+    emissive: BLACK,
+    sceneAmbient: { x, y, z },
+    colorVertex: false,
+    nomad: false,
+    cull: 'none',
+    depthWrite: false,
+    depthFunc: 'always',
+    lightless: true,
+    negateNormals: false,
+    normalizeNormals: false,
+    blend: false,
+    blendMode: 'alpha',
+    unlit: false,
+    alphaReference: DEVICE_ALPHA_REFERENCE,
+    alphaFunction: 'greater',
+  }
 }
 
 // Truncated to the byte `SubmitNomadGeometry` writes, after the smoothstep of `NomadFadeFromValue`.

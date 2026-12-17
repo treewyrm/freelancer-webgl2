@@ -58,6 +58,11 @@ Text is rasterised by a 2D canvas, as GDI does it for the game, then drawn as sc
 `Frame.quadLayers`, each in front of a draw. A canvas laid over the picture would blend edges the game
 doesn't and cover the fade. Layout asks only for a `TextRasterizer`, so it runs in Node.
 
+## Windows with a camera
+
+A `Frame` may hold others, each in a rectangle and in front of a draw (`Frame.insets`): the HUD's target view
+and comm window. An inset clears depth in its rectangle, draws nothing past it, and leaves the frame around it as it was.
+
 ## Skinning and effects
 
 Skinned meshes are ordinary draws with a bone table, root-relative and sized from the model. An

@@ -157,7 +157,8 @@ loads it there.
 
 **The flight HUD is captured only over loot** (`tractor_loot`, `tractor_reach`). Wanted: a hostile target with shields up, another
 out of view, its lead and a damage arrow (`hud_hostile`); mouse flight with the cursor well off the middle (`hud_steer`); a waypoint in view and
-one out of it (`hud_waypoint`). What each would settle is in [HUD.md](retail/HUD.md#open).
+one out of it (`hud_waypoint`); the target view of a damaged ship and
+of a planet (`hud_target_ship`, `hud_target_sphere`); someone on the radio (`hud_comm`). What each would settle is in [HUD.md](retail/HUD.md#open).
 
 **Nomad's picture misses by more than the rest**: `no_fighter` is 97.1% within 2, mean 0.58, with state
 and every vertex matching. The suspicion is where each GPU places a nearest-mip transition; it has its

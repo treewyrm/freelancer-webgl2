@@ -98,6 +98,31 @@ is `43 61 70` with text `B9 F7 FF`. Each is its text's size and 3 by 2 pixels mo
 The cursor (`0x41d9c0`; observed) is a `[Shape]` of `mouse.ini` at `scale` times the surface's width over 800, turned about its
 hotspot by `spin` radians a second, with no alpha test.
 
+## The target view
+
+`SetupViewCamera` (`0x4e70e0`) and `Slot14` (`0x4e3c90`); decomp. The target window shows **lines, not faces**: each part's
+`VWireData`, unlit and opaque, in one colour a part (`PartCacheDraw`, `0x406510`), at the third level of detail.
+
+- The camera has 35° either side and stands `1.1 R / tan 35°` off, `R` half the target's wider side, four times that for loot. It looks
+  from the player's way with the player's own up, or with option `0xc` from over the target, nose up. Planes 3 and 250000.
+- Its picture is the window's box less an eighth a side, moved 0.0125 of the surface left. The bottom comes in by an eighth of the *width*.
+- A hull part is the chrome, or its damage's colour, at 0.7. Damage (`0x45a1a0`): the chrome up to a quarter, `FF 80 40` to a half,
+  `FF 40 40` to three quarters, then black to white and back with the interface's pulse. What's mounted is blue and undimmed, a gun amber or the chrome.
+- A planet, sun or moon is a sphere of 16 by 16 points instead, in a field of 45° either side.
+- The scanner's red cross runs to a hardpoint every 0.3 s, ten fainter ones behind it. A chosen sub-target's bracket closes from 128
+  times its 16 pixels over 0.6 s, `ONE, INVSRCCOLOR`.
+
+## The comm window
+
+`HUD_Receiver::Draw` (`0x4cd8a0`); decomp, its constants `hud.ini`'s but where said.
+
+- A border, 0.207 a side, in the chrome with no blending; then the portrait; then the static over it, `SRCALPHA, ONE`, from a new random
+  corner of its texture each frame.
+- **`win_pos` is read and then written over**: it stands at -1.068, 0.65, -2.392 (`0x4cd740`).
+- The portrait's camera is at the origin, 5° either side, planes 1.4 and 50. The backdrop is 6 by 6 at 30 off, tinted `80 80 C8`.
+  The speaker stands at -2.15, under an ambient of `14 14 14` and one point light of `80 80 80` just right of the camera.
+- The window's corners are a model, `hud_CommsIcon.3db`, which **isn't in the game's files**, so none draw.
+
 ## Open
 
 - Only the loot's marks are captured: hostile, watched and player brackets, shields, waypoints, edge arrows, steering, damage and
@@ -108,4 +133,9 @@ hotspot by `spin` radians a second, with no alpha test.
 - Dead astern, an edge arrow's place is `0 / 0` in retail. Here it's the middle of the top.
 - A tooltip of something in space flushes the queues before its box (`0x45a9f0`, decomp), so it would cover the windows' icons and
   text. `collectHudFrame` puts every tooltip's box under them, as a button's is.
-- The target view and the comm window aren't drawn yet.
+- **The target view and the comm window have no capture.** Both look right drawn from retail's art
+  ([`hud-windows.gpu.test.ts`](../../src/reference/hud-windows.gpu.test.ts)), which is not evidence.
+- Whether the sphere blends: nothing sets it, so it takes the window's own, alpha. And which depth state the portrait starts from: it's
+  cleared here, in its rectangle.
+- `speaker_rotate = -180, 0, 0` reads as a half turn about X through `EulerMatrix`, which would stand the speaker on
+  their head. Upright and facing the camera is a half turn about Y. What the pose adds to it wasn't traced.

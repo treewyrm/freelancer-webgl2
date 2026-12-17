@@ -185,6 +185,12 @@ export class InterfacePulse {
     this.phase = f(phase)
   }
 
+  /** The phase alone, 0 to 1 and back: what something nearly destroyed flashes by (`0x45a1f7`). */
+  get level(): number {
+    const norm = f(this.phase / HALF)
+    return this.direction === 0 ? norm : 1 - norm
+  }
+
   /** `NnUiPulseBlendArgb` (`0x561da0`): each byte `to + trunc((from - to) t)`. */
   get colour(): InterfaceColour {
     return this.#blend(INTERFACE_CYAN, INTERFACE_GREY)
