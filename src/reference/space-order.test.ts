@@ -304,7 +304,7 @@ test(
     const [batch, ...rest] = frame.screenQuads ?? []
 
     assert.equal(rest.length, 0)
-    assert.equal(batch!.texture.name, 'shine')
+    assert.equal(batch!.texture!.name, 'shine')
 
     const vertices = theirs.vertexData!
 

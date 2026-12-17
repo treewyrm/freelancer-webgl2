@@ -135,7 +135,7 @@ describe('TextPainter.panel', () => {
     const [{ texture, quads }] = batches as [(typeof batches)[0]]
 
     assert.equal(height, 8)
-    assert.equal(texture.width, box.width + 1)
+    assert.equal(texture!.width, box.width + 1)
     assert.deepEqual(
       [quads.length, quads[0]!.x0, quads[0]!.x1, quads[0]!.color],
       [1, box.x - 0.5, box.x + box.width + 0.5, 0xffffffff],
@@ -145,7 +145,7 @@ describe('TextPainter.panel', () => {
   test('paints again only when something moves, and not for its alpha', () => {
     const painter = new TextPainter(fakeRasterizer())
     const textureOf = (changes: Partial<Panel>) =>
-      painter.panel({ ...panel, ...changes }, surface)!.batches[0]!.texture
+      painter.panel({ ...panel, ...changes }, surface)!.batches[0]!.texture!
     const first = textureOf({})
 
     assert.equal(textureOf({ alpha: 0.5 }), first)
@@ -158,7 +158,7 @@ describe('TextPainter.panel', () => {
         { ...panel, align },
         surface,
       )!
-      const { levels, width } = batches[0]!.texture
+      const { levels, width } = batches[0]!.texture!
       const first = levels[0]!.findIndex((byte) => byte !== 0)
 
       return { row: Math.floor(first / 2 / width), spare: box.height - 8 }

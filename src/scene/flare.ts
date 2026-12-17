@@ -147,6 +147,11 @@ export interface ScreenQuad {
   v1: number
   /** `0xAARRGGBB`, a flare's alpha always 255. */
   color: number
+  /**
+   * In place of the edges, for a turned icon (`ScreenQuadEnqueueIcon`, `0x4036b1`): the points that take
+   * `(u0, v0)`, `(u0, v1)`, `(u1, v1)` and `(u1, v0)`.
+   */
+  corners?: readonly (readonly [number, number])[]
 }
 
 /** A texture frame's rectangle, `GetTextureFrame`'s: `u0`, `v0`, `u1`, `v1`. Whole when absent. */

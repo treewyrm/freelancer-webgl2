@@ -1,7 +1,8 @@
 /**
- * A frame's own triangles of code-built effects, as D3D's FVF `0x142` (XYZ, D3DCOLOR, one UV) holds
- * them: world-placed, unlit, the texture times each vertex's colour, added, unculled, `LEQUAL` and no
- * depth writes. The shots' batch and a tractor's lines are drawn so. Pure, no GL.
+ * A frame's own code-built triangles and lines, as D3D's FVF `0x142` (XYZ, D3DCOLOR, one UV) holds
+ * them: unlit, each vertex's colour. `batchDraw` is the HUD's, over everything; `immediateDraw` the
+ * effects', in the world: the texture times the colour, added, `LEQUAL` and no depth writes, as the
+ * shots' batch and a tractor's lines are drawn. Pure, no GL.
  */
 import { Matrix4, type Vector3 } from '@treewyrm/freelancer/math'
 import type { Texture } from '@treewyrm/freelancer/texture'
@@ -32,16 +33,18 @@ const ORIGIN: Vector3 = { x: 0, y: 0, z: 0 }
 // shots in `beam_shots`: clamped, linear, mips by nearest.
 const IMMEDIATE_SAMPLER: SamplerState = { ...DEFAULT_SAMPLER, wrapU: 'clamp', wrapV: 'clamp' }
 
+/** Primitives `batchDraw` takes: a line is two indices. */
+export type BatchPrimitive = 'triangles' | 'lines'
+
 /**
- * One draw of a batch, at the texture's first frame. The fog is the effects', black in a nebula; the
- * alpha test is inherited, `GREATER 0`, captured for the shots in `beam_shots`. Nothing with
- * nothing built.
+ * A batch as a draw: unlit, each vertex's colour, blended by alpha, unculled, with no depth test or
+ * writes and an alpha test of `GREATER 0`. `over` replaces any of that. Nothing with nothing built.
  */
-export const immediateDraw = (
+export const batchDraw = (
   name: string,
   { count, vertices: built, colors, indices }: ImmediateBatch,
-  texture: Texture,
-  fog?: Fog,
+  over: Partial<Draw> = {},
+  primitive: BatchPrimitive = 'triangles',
 ): Draw | undefined => {
   if (!indices.length) return undefined
 
@@ -58,7 +61,7 @@ export const immediateDraw = (
   const mesh: VMeshData = {
     name,
     version: 1,
-    primitive: Primitive.TriangleList,
+    primitive: primitive === 'lines' ? Primitive.LineList : Primitive.TriangleList,
     format: FORMAT,
     groups: [
       {
@@ -97,18 +100,50 @@ export const immediateDraw = (
     emissive: ORIGIN,
     colorVertex: true,
     nomad: false,
-    texture: { name: texture.name, entry: texture, sampler: IMMEDIATE_SAMPLER, uvSet: 0 },
     cull: 'none',
     depthWrite: false,
-    depthFunc: 'lequal',
+    depthFunc: 'always',
     lightless: true,
-    ...(fog && { fog }),
     negateNormals: false,
     normalizeNormals: false,
     blend: true,
-    blendMode: 'add',
+    blendMode: 'alpha',
     unlit: true,
     alphaReference: 0,
     alphaFunction: 'greater',
+    ...over,
   }
 }
+
+/**
+ * One draw of a batch, at the texture's first frame. The fog is the effects', black in a nebula; the
+ * alpha test is inherited, `GREATER 0`, captured for the shots in `beam_shots`. Nothing with
+ * nothing built.
+ */
+export const immediateDraw = (
+  name: string,
+  batch: ImmediateBatch,
+  texture: Texture,
+  fog?: Fog,
+): Draw | undefined =>
+  batchDraw(name, batch, {
+    texture: { name: texture.name, entry: texture, sampler: IMMEDIATE_SAMPLER, uvSet: 0 },
+    depthFunc: 'lequal',
+    ...(fog && { fog }),
+    blendMode: 'add',
+  })
+
+/**
+ * Where a draw stands whose vertices are D3D's pixels, Y down, as `Win3DSetOrtho2DForCamera` maps them.
+ * `view` is the frame's, undone by the draw's `world`.
+ */
+export const pixelSpace = (
+  { width, height }: { width: number; height: number },
+  view: Matrix4,
+): Pick<Draw, 'world' | 'projection'> => ({
+  world: Matrix4.invert(view),
+  projection: Matrix4.multiply(
+    Matrix4.translation({ x: -1, y: 1, z: 0 }),
+    Matrix4.scaling({ x: 2 / width, y: -2 / height, z: 1 }),
+  ),
+})

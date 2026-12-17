@@ -51,8 +51,8 @@ export default (async (gl, { read }) => {
     unsupported: [],
     unregistered: [],
   })
-  return batches.map(({ texture: { width, height }, quads }) => ({
-    size: [width, height],
+  return batches.map(({ texture, quads }) => ({
+    size: [texture!.width, texture!.height],
     at: [quads[1]!.x0, quads[1]!.y0],
   }))
 }) satisfies Fixture<MenuTextReport>

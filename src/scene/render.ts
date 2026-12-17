@@ -42,6 +42,17 @@ const WHOLE_DEPTH: readonly [number, number] = [0, 1]
 const EFFECT_SAMPLER: SamplerState = { ...DEFAULT_SAMPLER, wrapU: 'clamp', wrapV: 'clamp' }
 /** Point sampled, clamped: draws 77 to 82 of `run1-stock-menu`'s frame 5707. */
 const LAYER_SAMPLER: SamplerState = { ...EFFECT_SAMPLER, magnify: 'nearest', minify: 'nearest' }
+/** What a batch with no texture reads. */
+const WHITE: Texture = {
+  name: 'white',
+  type: 'image',
+  storage: 'targa',
+  format: 'rgba32_8888',
+  width: 1,
+  height: 1,
+  flip: false,
+  levels: [new Uint8Array([255, 255, 255, 255])],
+}
 /** Renders a quad layer's texture outlives its last use by: a label's goes once its text changes. */
 const LAYER_TEXTURE_RENDERS = 120
 
@@ -539,11 +550,14 @@ export const createRenderer = (gl: WebGL2RenderingContext): Renderer => {
         quads.draw(
           layer.batches,
           { width, height },
-          ({ texture }) => {
+          ({ texture = WHITE, filter }) => {
             layerTextures.set(texture, renders)
             gl.activeTexture(gl.TEXTURE0 + DIFFUSE_UNIT)
             gl.bindTexture(gl.TEXTURE_2D, textureOf(texture))
-            gl.bindSampler(DIFFUSE_UNIT, samplerOf(LAYER_SAMPLER))
+            gl.bindSampler(
+              DIFFUSE_UNIT,
+              samplerOf(filter === 'linear' ? EFFECT_SAMPLER : LAYER_SAMPLER),
+            )
           },
           undefined,
           'interface',
@@ -602,7 +616,7 @@ export const createRenderer = (gl: WebGL2RenderingContext): Renderer => {
       quads.draw(
         frame.screenQuads,
         { width, height },
-        ({ texture }) => {
+        ({ texture = WHITE }) => {
           gl.activeTexture(gl.TEXTURE0 + DIFFUSE_UNIT)
           gl.bindTexture(gl.TEXTURE_2D, textureOf(texture))
           // `ScreenQuadFlush` clamps stage 0 (`space_order`'s draw 130, `ADDRESSU` 3).

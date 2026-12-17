@@ -67,7 +67,7 @@ const writeQuads = (quads: readonly ScreenQuad[]): ArrayBuffer => {
   const floats = new Float32Array(buffer)
   const bytes = new Uint8Array(buffer)
 
-  quads.forEach(({ x0, y0, x1, y1, z, rhw, u0, v0, u1, v1, color }, n) => {
+  quads.forEach(({ x0, y0, x1, y1, z, rhw, u0, v0, u1, v1, color, corners: turned }, n) => {
     const corners = [
       [x0, y0, u0, v0],
       [x0, y1, u0, v1],
@@ -75,7 +75,8 @@ const writeQuads = (quads: readonly ScreenQuad[]): ArrayBuffer => {
       [x1, y0, u1, v0],
     ] as const
 
-    corners.forEach(([x, y, u, v], corner) => {
+    corners.forEach(([left, top, u, v], corner) => {
+      const [x, y] = turned?.[corner] ?? [left, top]
       // `at` is the vertex's byte offset: its floats start at `at / 4`, its colour bytes at `at + 24`.
       const at = (n * 4 + corner) * STRIDE
 
@@ -100,7 +101,7 @@ const indicesFor = (count: number): Uint16Array => {
   return indices
 }
 
-/** `flares` add, tested `LEQUAL`; `interface` blends by alpha and tests no depth. Neither writes it. */
+/** `flares` add, tested `LEQUAL`; `interface` blends by alpha, unless a batch is `opaque`, and tests no depth. Neither writes it. */
 export type ScreenQuadPass = 'flares' | 'interface'
 
 export interface ScreenQuadRenderer {
@@ -159,6 +160,8 @@ export const createScreenQuadRenderer = (gl: WebGL2RenderingContext): ScreenQuad
     for (const batch of batches) {
       if (!batch.quads.length) continue
       bindTexture(batch)
+      if (pass === 'interface' && batch.opaque) gl.disable(gl.BLEND)
+      else gl.enable(gl.BLEND)
       gl.bindBuffer(gl.ARRAY_BUFFER, vertices)
       gl.bufferData(gl.ARRAY_BUFFER, writeQuads(batch.quads), gl.STREAM_DRAW)
       gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, indicesFor(batch.quads.length), gl.STREAM_DRAW)

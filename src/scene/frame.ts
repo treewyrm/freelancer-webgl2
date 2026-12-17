@@ -333,13 +333,18 @@ export interface FrameHook {
 }
 
 export interface ScreenQuadBatch {
-  texture: Texture
+  /** White when absent, as a D3D8 stage with no texture reads. */
+  texture?: Texture
   quads: ScreenQuad[]
+  /** In a `QuadLayer`: blending off, as the HUD's gauges draw. */
+  opaque?: boolean
+  /** In a `QuadLayer`: how it's sampled, `nearest` when absent, as text is. Icons are `linear`. */
+  filter?: 'nearest' | 'linear'
 }
 
 /**
  * Screen quads over the picture, as the interface's text draws: blended by alpha, sampled by the
- * nearest texel, with no depth test or writes (`ScreenQuadFlush` in `0x417f10`).
+ * nearest texel unless a batch says otherwise, with no depth test or writes (`ScreenQuadFlush` in `0x417f10`).
  */
 export interface QuadLayer {
   /** Index of the draw it goes in front of, so the length of `draws` is after the last. */
