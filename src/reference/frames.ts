@@ -4,7 +4,7 @@
  *
  *   room s002xe --at 20,20.8                   stills
  *   room s002xe --video [--from 5] [--to 30]   a clip, the scripts' length when `--to` is absent
- *   room x --room <ini> --script <thn>[:rtc|ambient] …
+ *   room x --room <ini> --script <thn>[:rtc|ambient] …   a script by DATA path or a file on disk
  *   system <ini> --eye x,y,z --target x,y,z --at 2
  *   system <ini> --thn <file> [--monitor name] [--anchor x,y,z] --video   as `Act_CallThorn`
  *   system <ini> --path <keys.json> --video    a flyby: { duration, fovh?, keys: [{ position, target | orientation }] }
@@ -12,10 +12,13 @@
  *     and `curve`, `FreeFormPCurve` rows `[t, u, in, out]`, eases the speed (flyby.ts)
  *
  * Also `--fps 60`, `--size 1024x768`, `--name`, `--preset slow`, `--crf 12`.
+ *
+ * A clip carries the scripts' sound, mixed in the page (frames-sound.ts, which lists where it departs
+ * from the game), unless `--mute`. Stills are silent by nature.
  */
 import { spawn } from 'node:child_process'
 import { once } from 'node:events'
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { createServer, type IncomingMessage } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { homedir } from 'node:os'
@@ -62,6 +65,7 @@ const dataPath = (path: string) => join(data, path.replace(/\\/g, '/'))
 const OPTIONS = {
   at: { type: 'string' },
   video: { type: 'boolean' },
+  mute: { type: 'boolean' },
   from: { type: 'string' },
   to: { type: 'string' },
   fps: { type: 'string', default: '60' },
@@ -124,9 +128,19 @@ const args: FramesArgs = {
             ? {
                 room: options.room,
                 scripts: (options.script ?? []).map((each) => {
-                  const [path = '', flags = 'rtc'] = each.split(':')
-                  if (!FLAGS[flags]) throw new Error(`Script flags: rtc or ambient, not ${flags}`)
-                  return { path, flags: FLAGS[flags] }
+                  // The last colon only, and only before a flag: `C:\x.thn` keeps its drive.
+                  const colon = each.lastIndexOf(':')
+                  const suffix = colon < 0 ? '' : each.slice(colon + 1)
+                  const known = Object.hasOwn(FLAGS, suffix)
+                  const [path, flags] = known ? [each.slice(0, colon), suffix] : [each, 'rtc']
+                  if (!known && /^\w+$/.test(suffix))
+                    throw new Error(`Script flags: rtc or ambient, not ${suffix}`)
+                  // A file on disk is sent whole; a DATA path is read through `/asset/`.
+                  return {
+                    path,
+                    flags: FLAGS[flags]!,
+                    ...(existsSync(path) && { bytes: readFileSync(path).toString('base64') }),
+                  }
                 }),
               }
             : (CUTSCENES[subject] ??
@@ -170,6 +184,7 @@ const args: FramesArgs = {
       from: tick(options.from ?? '0'),
       ...(options.to !== undefined && { to: tick(options.to) }),
       every: 60 / fps,
+      audio: !options.mute,
     },
   }),
 }
@@ -177,6 +192,10 @@ const args: FramesArgs = {
 mkdirSync(ARTIFACTS, { recursive: true })
 
 const out = join(ARTIFACTS, `${name}.mp4`)
+// With sound, the picture goes to `silent` and the two are muxed into `out` once both are in.
+const silent = options.video && !options.mute ? join(ARTIFACTS, `${name}.silent.mp4`) : out
+const track = join(ARTIFACTS, `${name}.f32`)
+let trackRate = 0
 const ffmpeg = options.video
   ? spawn(
       'ffmpeg',
@@ -188,7 +207,7 @@ const ffmpeg = options.video
         ...['-vf', 'vflip,scale=out_color_matrix=bt709:out_range=tv,format=yuv420p'],
         ...['-colorspace', 'bt709', '-color_primaries', 'bt709', '-color_trc', 'bt709'],
         ...['-c:v', 'libx264', '-preset', options.preset, '-crf', options.crf],
-        ...['-movflags', '+faststart', out],
+        ...['-movflags', '+faststart', silent],
       ],
       { stdio: ['pipe', 'inherit', 'inherit'] },
     )
@@ -230,6 +249,12 @@ const server = createServer(async (request, response) => {
         const rate = (written - 1) / ((performance.now() - firstFrame) / 1000)
         console.log(`${written} frames, ${(written / fps).toFixed(1)} s, ${rate.toFixed(1)} fps`)
       }
+      return response.writeHead(204).end()
+    }
+
+    if (request.method === 'POST' && url.pathname === '/audio') {
+      writeFileSync(track, await body(request))
+      trackRate = Number(url.searchParams.get('rate'))
       return response.writeHead(204).end()
     }
 
@@ -285,5 +310,29 @@ try {
   server.close()
   ffmpeg?.stdin.end()
   await ffmpegClosed
+  if (ffmpeg && silent !== out) await mux()
   if (ffmpeg) console.log(out)
+}
+
+/** The page's track under the picture, AAC; the picture alone when no track came. */
+async function mux() {
+  if (!trackRate) {
+    renameSync(silent, out)
+    return
+  }
+
+  const muxer = spawn(
+    'ffmpeg',
+    [
+      ...['-y', '-loglevel', 'error', '-i', silent],
+      ...['-f', 'f32le', '-ar', String(trackRate), '-ac', '2', '-i', track],
+      ...['-map', '0:v', '-map', '1:a', '-c:v', 'copy', '-c:a', 'aac', '-b:a', '192k'],
+      ...['-movflags', '+faststart', out],
+    ],
+    { stdio: ['ignore', 'inherit', 'inherit'] },
+  )
+  const [code] = (await once(muxer, 'close')) as [number]
+  if (code !== 0) throw new Error(`ffmpeg muxing ${out}: exit ${code}`)
+  rmSync(silent)
+  rmSync(track)
 }

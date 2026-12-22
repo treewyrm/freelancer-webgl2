@@ -25,12 +25,14 @@ import {
   retailRoomScene,
 } from './retail-room.js'
 import { readRetailSystem } from './retail-system.js'
+import { readRoomSound, SoundLog } from './frames-sound.js'
 import { loadSystem } from './space-load.js'
 
 export interface RoomShot {
   kind: 'room'
   room: string
-  scripts: { path: string; flags: SequenceFlags }[]
+  /** By path under `DATA`, or with `bytes`, base64, when the script is a file outside it. */
+  scripts: { path: string; flags: SequenceFlags; bytes?: string }[]
 }
 
 /** Where a system is seen from: a fixed eye, or a THN script's monitor (compiled or text, base64). */
@@ -49,8 +51,11 @@ export interface FramesArgs {
   shot: RoomShot | SystemShot
   /** Stills by tick, at 60 a second. */
   stills: { tick: number; name: string }[]
-  /** Video from `from` to `to` (the scripts' end when absent), every `every`th tick. */
-  video?: { from: number; to?: number; every: number }
+  /**
+   * Video from `from` to `to` (the scripts' end when absent), every `every`th tick; with `audio`, the
+   * scripts' sound mixed under it and posted to `/audio` as interleaved stereo floats.
+   */
+  video?: { from: number; to?: number; every: number; audio?: boolean }
 }
 
 export interface FramesReport {
@@ -175,6 +180,8 @@ const readback = (
 const scriptOf = (bytes: Uint8Array) =>
   thnScene.read(bytes[0] === 0x1b ? thn.read(bytes) : readText(new TextDecoder().decode(bytes)))
 
+const fromBase64 = (text: string) => Uint8Array.from(atob(text), (c) => c.charCodeAt(0))
+
 export default (async (gl, { args }) => {
   const { shot, stills, video } = args as FramesArgs
   const started = performance.now()
@@ -225,12 +232,17 @@ export default (async (gl, { args }) => {
     }
   }
   const lastStill = Math.max(-1, ...stillAt.keys())
+  const sound = video?.audio ? new SoundLog() : undefined
+  let roomSound: Awaited<ReturnType<typeof readRoomSound>> = {}
   let ticks = 0
   let load = 0
 
   if (shot.kind === 'room') {
     const scripts = await Promise.all(
-      shot.scripts.map(async ({ path, flags }) => ({ script: scriptOf(await read(path)), flags })),
+      shot.scripts.map(async ({ path, flags, bytes }) => ({
+        script: scriptOf(bytes ? fromBase64(bytes) : await read(path)),
+        flags,
+      })),
     )
     const all = scripts.map(({ script }) => script)
     const cast = await loadCast(read, all)
@@ -249,6 +261,18 @@ export default (async (gl, { args }) => {
     const end = Math.max(lastStill, video ? (video.to ?? scriptEnd) : 0)
     let carry = 0
 
+    if (sound) roomSound = await readRoomSound(read, shot.room)
+    // The room's own `scene` lines are the sequences not playing one of the given scripts.
+    const given = new Set(all)
+    const listen = (tick: number) =>
+      sound?.sample(
+        tick / 60,
+        room.manager.sequences.flatMap(({ playback }) =>
+          playback ? [{ playback, roomLine: !given.has(playback.script) }] : [],
+        ),
+        room.stage.view(width / height, spawn).position,
+      )
+
     // A cinematic sequence aims the letterbox at 1 as it starts (THN-HOST.md, the view).
     if (scripts.some(({ flags }) => flags.cinematic)) letterbox.aim(1)
     load = performance.now() - started
@@ -261,6 +285,7 @@ export default (async (gl, { args }) => {
         room.manager.update(next.milliseconds)
         letterbox.step(1 / 60)
       }
+      listen(tick)
 
       // Nothing between draws keeps state: the scene is built afresh from playback each time.
       const want = wanted(tick, end)
@@ -289,7 +314,7 @@ export default (async (gl, { args }) => {
     const script =
       'thn' in view
         ? (() => {
-            const parsed = scriptOf(Uint8Array.from(atob(view.thn), (c) => c.charCodeAt(0)))
+            const parsed = scriptOf(fromBase64(view.thn))
             const monitor =
               view.monitor ?? parsed.entities.find(({ type }) => type === 'MONITOR')?.entity_name
             if (!monitor) throw new Error('The script has no MONITOR')
@@ -360,6 +385,12 @@ export default (async (gl, { args }) => {
         }
         scene.tick(1 / 60)
       }
+      if (script)
+        sound?.sample(
+          tick / 60,
+          [{ playback: script.run.playback, roomLine: false }],
+          camera.position,
+        )
 
       // Every tick: the frame steps the suns' fades, the dust, the clouds and the nebulae.
       const frame = collectSpaceFrame({
@@ -382,6 +413,17 @@ export default (async (gl, { args }) => {
   }
 
   const count = await frames.finish()
+
+  if (sound && video && count) {
+    const mixed = await sound.mix(read, {
+      from: video.from / 60,
+      seconds: (count * video.every) / 60,
+      room: roomSound,
+    })
+
+    for (const each of mixed.skipped) skipped.add(each)
+    await post(`/audio?rate=${mixed.rate}`, mixed.samples)
+  }
   await flush()
 
   return {
